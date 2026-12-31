@@ -402,6 +402,51 @@ h1 {
   max-height: 280px;
 }
 
+.explanations-controls {
+  padding: 0 20px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.explanations-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.btn-sm {
+  padding: 7px 12px;
+  font-size: 12px;
+}
+
+.explanations-status {
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.explanations-status.loading {
+  color: var(--primary);
+}
+
+.explanations-status.success {
+  color: var(--success);
+}
+
+.explanations-status.error {
+  color: var(--error);
+}
+
+.hidden {
+  display: none !important;
+}
+
 .result-item {
   padding: 12px;
   margin-bottom: 8px;

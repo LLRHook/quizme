@@ -125,6 +125,23 @@
       </div>
     </section>
 
+    <!-- Privacy & Local Cache -->
+    <section class="settings-section">
+      <h2>Privacy &amp; Local Cache</h2>
+      <p class="section-help">
+        Page text stays local until you explicitly click <strong>Quiz Me!</strong> or
+        <strong>Detailed Explanations</strong>, and raw page text is never saved to extension storage.
+        Generated quizzes (questions and answers only, keyed by a local content fingerprint) are
+        cached in <code>chrome.storage.local</code> for up to <strong>30 minutes</strong>
+        (max <strong>5 quizzes</strong>) to avoid duplicate LLM requests on unchanged pages.
+      </p>
+      <div class="cache-controls">
+        <span id="cache-summary" class="cache-summary">Cached quizzes: 0 of 5 (30 min TTL)</span>
+        <button id="clear-cache-btn" class="btn btn-secondary btn-sm" type="button">Clear Local Quiz Cache</button>
+      </div>
+      <p id="cache-status" class="status-message hidden" role="status" aria-live="polite"></p>
+    </section>
+
     <!-- Actions -->
     <div class="options-actions">
       <button id="save-btn" class="btn btn-primary">Save Settings</button>

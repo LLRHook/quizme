@@ -6,16 +6,23 @@ QuizMe is packaged as an unpacked Manifest V3 Chrome extension. The repository d
 
 ```bash
 python -m json.tool manifest.json >/dev/null
+node --test tests/*.test.mjs
 rm -rf dist
 mkdir -p dist
 cp -R manifest.json background content icons lib options popup dist/
 ```
 
+Note: `tests/` is excluded from `dist/` and `quizme-chrome.zip`.
+
 Load `dist/` in `chrome://extensions` with Developer mode enabled and run through:
 
-- Ollama local provider connection
+- Ollama local provider connection (verify single `/api/tags` fetch on Settings open)
 - OpenAI or Anthropic provider connection with a throwaway test key
-- Quiz generation on an article page
+- Quiz generation on an article page (verify brief explanations appear on Results)
+- Optional **Detailed Explanations** action and **Cancel** button on Results (verify brief explanations remain intact on cancel/error and provider/model/endpoint changes are rejected)
+- **Export Study Deck** on completed Results (verify local `quizme-study-deck.json` download contains only `{ questions: [{ question, options, correct_index, explanation }] }`)
+- Repeating "Quiz Me!" on an unchanged page (local cache hit) vs. "New Quiz" (fresh generation) and Ollama endpoint change invalidating cache
+- **Settings → Privacy & Local Cache → Clear Local Quiz Cache**
 - Popup close/reopen while generation is running
 - Options persistence after browser restart
 
@@ -24,5 +31,9 @@ Load `dist/` in `chrome://extensions` with Developer mode enabled and run throug
 - Confirm the extension name, description, version, and icons in `manifest.json`.
 - Zip the contents of `dist/`, not the repository root.
 - Include screenshots of the popup, settings page, and generated quiz review state.
-- Explain remote code/API usage in the privacy disclosure: page text is sent only to the provider selected by the user.
+- Explain remote code/API usage and local storage in the privacy disclosure:
+  - Bounded readable page text (up to 24,000 characters) is extracted and sent only to the provider explicitly selected by the user when they click **Quiz Me!** or **Detailed Explanations**.
+  - Raw page text is never written to `chrome.storage.local`, and no provider credential snapshot is retained after generation.
+  - Generated quizzes only (never raw page text or endpoint credentials) are cached locally by content+settings+hashed-endpoint fingerprint for up to 30 minutes (max 5 entries) and can be cleared in Settings.
+  - Local study deck export uses an in-browser `Blob` download link with no extra permissions and exports only quiz questions/options/`correct_index`/explanations.
 - Do not include API keys, `.pem` signing keys, or local browser profiles in the package.

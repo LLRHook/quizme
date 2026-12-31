@@ -7,9 +7,9 @@ A Chrome extension that generates interactive multiple-choice quizzes from any w
 1. Navigate to any article or content-rich web page
 2. Click the QuizMe extension icon
 3. Hit "Quiz Me!" to generate a quiz from the page content
-4. Answer questions, get scored, and review explanations
+4. Answer questions, get scored, and review brief explanations — or request optional **Detailed Explanations** from the results screen
 
-The extension extracts readable text from the page, sends it to an LLM, and builds an interactive quiz right in the popup.
+The extension extracts readable text from the page locally using a bounded, zero-clone DOM walk (up to 24,000 characters), sends it to your selected LLM only when you explicitly request generation, and builds an interactive quiz right in the popup.
 
 ## Supported LLM Providers
 
@@ -46,11 +46,30 @@ The extension extracts readable text from the page, sends it to an LLM, and buil
 
 ## Features
 
-- Quiz generation runs in the background -- close and reopen the popup without losing progress
+- Quiz generation runs in the background — close and reopen the popup without losing progress
+- Single LLM request per quiz with brief explanations included; optional **Detailed Explanations** button on the results view (cancellable, pinned to the provider, model, and endpoint used for that generation, preserving brief explanations on error or after service-worker sleep)
+- Local **Export Study Deck** action on completed quizzes that downloads a `langchain-quiz`-compatible JSON file (`{ "questions": [{ "question", "options", "correct_index", "explanation" }] }`) via a browser `Blob` link with no extra permissions, containing no page text, credentials, or settings
+- Bounded, zero-clone content extraction (up to 24,000 characters) that filters ads, navigation, hidden elements, scripts, and boilerplate
+- Concurrent request deduplication, cancellation-safe state transitions (aborting in-flight requests on `clearQuiz`), and local fingerprint quiz caching to avoid duplicate LLM calls on unchanged pages ("New Quiz" forces a fresh generation)
 - Desktop notification when your quiz is ready
-- Score tracking with per-question review and explanations
-- Session persistence across popup closes
-- Smart content extraction that filters out ads, navigation, and boilerplate
+- Score tracking with per-question review and session persistence across popup closes
+
+## Privacy & Local Cache
+
+- Page text stays local until you explicitly click **Quiz Me!** or **Detailed Explanations**.
+- Raw page text is held only in service-worker memory for the active quiz session and is **never** written to `chrome.storage.local`. If Chrome puts the Manifest V3 service worker to sleep, in-memory page text is cleared and detailed explanations require generating a fresh quiz.
+- Detailed explanations are pinned to the exact provider, model, and endpoint selected when the quiz was generated, and always read current provider credentials from Settings rather than retaining a credential snapshot in memory. Changing provider, model, or endpoint refuses to transmit earlier page text until you start a new quiz.
+- Generated quizzes (questions, options, answers, and brief explanations only — never raw page text or endpoint credentials) are cached locally in `chrome.storage.local` under a local content+settings+hashed-endpoint fingerprint for up to **30 minutes** (maximum **5 entries**). Changing the Ollama endpoint invalidates prior cache entries without storing URL credentials.
+- Exporting a study deck creates the JSON file locally via a browser `Blob` download (`{ "questions": [{ "question", "options", "correct_index", "explanation" }] }`) with zero-based `correct_index` and includes no page text, credentials, or extension settings.
+- You can clear the local quiz cache at any time from **Settings → Privacy & Local Cache → Clear Local Quiz Cache**.
+
+## Offline Tests
+
+Run the offline regression suite (uses Node's built-in `node:test` with mocked Chrome extension APIs and mocked `fetch` — no dependencies or live LLM calls):
+
+```bash
+node --test tests/*.test.mjs
+```
 
 ## Related
 
@@ -61,15 +80,30 @@ See [langchain-quiz](https://github.com/LLRHook/langchain-quiz) for a CLI versio
 ```
 manifest.json          # Extension config (Manifest V3)
 background/
-  background.js        # Service worker: quiz lifecycle and LLM orchestration
+  background.js        # Service worker: bounded extraction, cache, and LLM orchestration
 content/
-  content.js           # Content script: page text extraction
+  content.js           # Content script: bounded page text extraction
 lib/
   llm.js               # LLM provider abstraction (Ollama, OpenAI, Anthropic)
 popup/
-  popup.html/js/css     # Main quiz UI
+  popup.html/js/css    # Main quiz UI and optional detailed explanations controls
 options/
-  options.html/js/css   # Settings page
+  options.html/js/css  # Settings page and local cache management
 icons/
   icon{16,48,128}.png  # Extension icons
+tests/
+  *.test.mjs           # Offline regression tests using mocked Chrome APIs
 ```
+
+## Study a completed quiz offline
+
+Choose **Export Study Deck** on the results screen. The JSON contains questions, four distinct options per question, zero-based answer indexes and explanations. The extension checks each answer before writing the file. If the model omitted an explanation, the export records the correct answer.
+
+Once [langchain-quiz](https://github.com/LLRHook/langchain-quiz) is installed, use the exported file without requesting another model response.
+
+```sh
+langchain-quiz --from-quiz quizme-study-deck.json --shuffle
+langchain-quiz --from-quiz quizme-study-deck.json --export-anki study.tsv --json
+```
+
+Keep exported decks private when their generated questions quote sensitive material.

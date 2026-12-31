@@ -21,6 +21,14 @@ jobs:
       - name: Validate manifest
         run: python -m json.tool manifest.json >/dev/null
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run offline regression tests
+        run: node --test tests/*.test.mjs
+
       - name: Build unpacked extension
         run: |
           rm -rf dist

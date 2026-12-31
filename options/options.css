@@ -318,6 +318,34 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* Actions footer */
+.section-help {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+.section-help code {
+  font-size: 12px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.cache-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cache-summary {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
 .options-actions {
   display: flex;
   align-items: center;

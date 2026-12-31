@@ -30,11 +30,20 @@ const elements = {
   testOllama: document.getElementById('test-ollama'),
   testOpenai: document.getElementById('test-openai'),
   testAnthropic: document.getElementById('test-anthropic'),
+  cacheSummary: document.getElementById('cache-summary'),
+  clearCacheBtn: document.getElementById('clear-cache-btn'),
+  cacheStatus: document.getElementById('cache-status'),
 };
 
-let activeProvider = 'ollama';
+const QUIZ_CACHE_MAX_ENTRIES = 5;
+const QUIZ_CACHE_TTL_MS = 30 * 60 * 1000;
+const QUIZ_CACHE_TTL_MINUTES = 30;
 
-function showProviderSettings(provider) {
+let activeProvider = 'ollama';
+let ollamaFetchSeq = 0;
+
+function showProviderSettings(provider, options = {}) {
+  const { fetchModels = true, selectedModel } = options;
   activeProvider = provider;
 
   elements.providerTabs.forEach(tab => {
@@ -47,8 +56,8 @@ function showProviderSettings(provider) {
 
   elements.testResult.classList.add('hidden');
 
-  if (provider === 'ollama') {
-    fetchOllamaModels();
+  if (provider === 'ollama' && fetchModels) {
+    fetchOllamaModels(selectedModel);
   }
 }
 
@@ -69,6 +78,7 @@ function showTestResult(message, type) {
 }
 
 async function fetchOllamaModels(selectedModel) {
+  const requestSeq = ++ollamaFetchSeq;
   const baseUrl = elements.ollamaUrl.value.trim() || DEFAULTS.ollamaBaseUrl;
   const select = elements.ollamaModel;
   const status = elements.ollamaModelStatus;
@@ -79,8 +89,10 @@ async function fetchOllamaModels(selectedModel) {
 
   try {
     const response = await fetch(`${baseUrl}/api/tags`);
+    if (requestSeq !== ollamaFetchSeq) return;
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
+    if (requestSeq !== ollamaFetchSeq) return;
     const models = (data.models || []).map(m => m.name);
 
     if (models.length === 0) {
@@ -109,18 +121,90 @@ async function fetchOllamaModels(selectedModel) {
     status.textContent = `(${models.length} available)`;
     status.className = 'inline-status success';
   } catch (error) {
+    if (requestSeq !== ollamaFetchSeq) return;
     select.innerHTML = '<option value="" disabled selected>Failed to connect</option>';
     status.textContent = '(offline)';
     status.className = 'inline-status error';
   }
 }
 
+function showCacheStatus(message, type) {
+  if (!elements.cacheStatus) return;
+  elements.cacheStatus.textContent = message;
+  elements.cacheStatus.className = `status-message ${type}`;
+  elements.cacheStatus.classList.remove('hidden');
+}
+
+function updateCacheSummaryDisplay(count, maxEntries = QUIZ_CACHE_MAX_ENTRIES, ttlMinutes = QUIZ_CACHE_TTL_MINUTES) {
+  if (!elements.cacheSummary) return;
+  elements.cacheSummary.textContent = `Cached quizzes: ${count} of ${maxEntries} (${ttlMinutes} min TTL)`;
+}
+
+async function refreshCacheSummary() {
+  try {
+    const { quizCache } = await chrome.storage.local.get({ quizCache: [] });
+    const now = Date.now();
+    const activeCount = Array.isArray(quizCache)
+      ? quizCache.filter(item => item && item.quiz && (now - (item.createdAt || 0)) <= QUIZ_CACHE_TTL_MS).length
+      : 0;
+    updateCacheSummaryDisplay(activeCount);
+  } catch {
+    updateCacheSummaryDisplay(0);
+  }
+}
+
+async function clearLocalQuizCache() {
+  if (elements.clearCacheBtn) {
+    elements.clearCacheBtn.disabled = true;
+  }
+
+  const finishCleared = () => {
+    updateCacheSummaryDisplay(0);
+    showCacheStatus('Local quiz cache cleared', 'success');
+    if (elements.clearCacheBtn) {
+      elements.clearCacheBtn.disabled = false;
+    }
+  };
+
+  try {
+    if (chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
+      await new Promise((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        chrome.runtime.sendMessage({ action: 'clearCache' }, async (response) => {
+          if (chrome.runtime.lastError || !response || !response.success) {
+            await chrome.storage.local.set({ quizCache: [] });
+          }
+          done();
+        });
+        // Fallback if no background listener replies in standalone page tests
+        setTimeout(async () => {
+          if (!settled) {
+            await chrome.storage.local.set({ quizCache: [] });
+            done();
+          }
+        }, 150);
+      });
+    } else {
+      await chrome.storage.local.set({ quizCache: [] });
+    }
+    finishCleared();
+  } catch (error) {
+    showCacheStatus(`Failed to clear cache: ${error.message}`, 'error');
+    if (elements.clearCacheBtn) {
+      elements.clearCacheBtn.disabled = false;
+    }
+  }
+}
+
 async function loadSettings() {
   const settings = await chrome.storage.local.get(DEFAULTS);
 
-  activeProvider = settings.provider;
-  showProviderSettings(activeProvider);
-
+  // Populate inputs before triggering a single model fetch for the configured Ollama URL
   elements.ollamaUrl.value = settings.ollamaBaseUrl;
   elements.openaiKey.value = settings.openaiKey;
   elements.openaiModel.value = settings.openaiModel;
@@ -134,10 +218,13 @@ async function loadSettings() {
   );
   if (difficultyRadio) difficultyRadio.checked = true;
 
-  // Fetch models and restore selection
-  if (activeProvider === 'ollama') {
-    fetchOllamaModels(settings.ollamaModel);
-  }
+  activeProvider = settings.provider;
+  showProviderSettings(activeProvider, {
+    fetchModels: activeProvider === 'ollama',
+    selectedModel: settings.ollamaModel,
+  });
+
+  await refreshCacheSummary();
 }
 
 async function saveSettings() {
@@ -213,6 +300,11 @@ elements.saveBtn.addEventListener('click', saveSettings);
 elements.testOllama.addEventListener('click', testConnection);
 elements.testOpenai.addEventListener('click', testConnection);
 elements.testAnthropic.addEventListener('click', testConnection);
+
+// Clear local quiz cache button
+if (elements.clearCacheBtn) {
+  elements.clearCacheBtn.addEventListener('click', clearLocalQuizCache);
+}
 
 // Load on open
 loadSettings();
