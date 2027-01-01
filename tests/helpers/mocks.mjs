@@ -423,6 +423,10 @@ export function createChromeMock({ docFactory, initialStorage = {} } = {}) {
       openOptionsPage() {
         stats.openOptionsCalls++;
       },
+      getPlatformInfo(callback) {
+        stats.keepAwakeCalls = (stats.keepAwakeCalls || 0) + 1;
+        callback({ os: 'test' });
+      },
       onMessage: {
         addListener(fn) {
           messageListeners.push(fn);

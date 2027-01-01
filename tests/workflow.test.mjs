@@ -716,3 +716,25 @@ test('options page fetches Ollama models once using stored URL and drops stale r
   assert.equal(byId.get('ollama-model').value, 'mistral');
   assert.equal(mock.stats.executeScriptCalls, 0);
 });
+
+test('the worker is kept awake while a slow model writes, and only then', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let release;
+  const mock = await loadFreshBackground({
+    docFactory: () => buildLargeArticleDocument({ sectionCount: 90 }),
+    fetchImpl: () => new Promise(resolve => { release = resolve; }),
+  });
+  const calls = () => mock.stats.keepAwakeCalls || 0;
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+
+  await mock.sendMessageAsync({ action: 'generateQuiz' });
+  await settle();
+  t.mock.timers.tick(60 * 1000);
+  assert.equal(calls(), 3);
+
+  release({ ok: true, json: async () => ({ response: JSON.stringify(createMockQuizPayload('slow')) }) });
+  await settle();
+  assert.equal(mock.storage.quizState, 'ready');
+  t.mock.timers.tick(60 * 1000);
+  assert.equal(calls(), 3);
+});

@@ -103,6 +103,49 @@ test('LLMProvider aborts hung requests cleanly on timeout', async () => {
   }
 });
 
+for (const [provider, waitMs, limited] of [['ollama', 60 * 60 * 1000, false], ['openai', 5 * 60 * 1000, true]]) {
+  test(`${provider} ${limited ? 'stops after five minutes, not sooner' : 'has no time limit for a slow local model'}`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let answer;
+    t.mock.method(globalThis, 'fetch', (_url, { signal }) => new Promise((resolve, reject) => {
+      answer = resolve;
+      signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    }));
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const controller = new AbortController();
+    let outcome = 'pending';
+    const request = new LLMProvider({ provider, ollamaModel: 'llama3', openaiKey: 'test' })
+      .generateQuiz('Some text', 1, { signal: controller.signal })
+      .then(quiz => { outcome = quiz; }, error => { outcome = error.message; });
+
+    t.mock.timers.tick(waitMs - 1);
+    await settle();
+    assert.equal(outcome, 'pending');
+    t.mock.timers.tick(1);
+    await settle();
+    if (limited) {
+      assert.match(outcome, /timed out after 300000ms/);
+      return;
+    }
+    assert.equal(outcome, 'pending');
+    const question = { question: 'Q?', options: ['a', 'b', 'c', 'd'], correctIndex: 0, explanation: 'e' };
+    answer({ ok: true, json: async () => ({ response: JSON.stringify({ questions: [question] }) }) });
+    await request;
+    assert.equal(outcome.questions.length, 1);
+  });
+}
+
+test('a request without a time limit can still be cancelled', async t => {
+  t.mock.method(globalThis, 'fetch', (_url, { signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+  }));
+  const controller = new AbortController();
+  const request = new LLMProvider({ provider: 'ollama', ollamaModel: 'llama3' })
+    .generateQuiz('Some text', 1, { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(request, { name: 'AbortError' });
+});
+
 test('a blank option cannot shift the selected answer to a different index', () => {
   const item = { question: 'Which number is even?', options: ['', '2', '3', '5'], correctIndex: 1 };
   assert.throws(() => validateQuizPayload({ questions: [item] }), /Invalid question/);

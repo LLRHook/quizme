@@ -68,7 +68,7 @@ Luna and Astra request [structured responses](https://developers.openai.com/api/
 
 ## Features
 
-- Quiz generation runs in the background. Reopen the popup to return to it. If a worker restart interrupted generation, QuizMe offers a manual retry. It never automatically resubmits the page.
+- Quiz generation runs in the background. Reopen the popup to return to it. If a worker restart interrupted generation, QuizMe offers a manual retry. It never automatically resubmits the page. Local Ollama requests have no time limit, so slow models can finish. Cloud requests stop after five minutes.
 - Single LLM request per quiz with brief explanations included; optional **Detailed Explanations** button on the results view (cancellable, pinned to the provider, model, and endpoint used for that generation, preserving brief explanations on error or after service-worker sleep)
 - Local **Export Study Deck** action on completed quizzes that downloads a `langchain-quiz`-compatible JSON file (`{ "questions": [{ "question", "options", "correct_index", "explanation" }] }`) via a browser `Blob` link with no extra permissions, containing no page text, credentials, or settings
 - Bounded, zero-clone content extraction (up to 24,000 characters) that filters ads, navigation, hidden elements, scripts, and boilerplate

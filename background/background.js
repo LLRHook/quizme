@@ -16,10 +16,23 @@ const MIN_WORD_COUNT = 50;
 const QUIZ_CACHE_MAX_ENTRIES = 5;
 const QUIZ_CACHE_TTL_MS = 30 * 60 * 1000;
 
+const KEEP_AWAKE_MS = 20 * 1000;
+
 let activeGeneration = null;
 let activeExplanationGeneration = null;
 let currentGenerationId = 0;
 let inMemorySourceContext = null;
+
+// Chrome stops an idle worker after 30 seconds. Any extension API call resets
+// that timer, so make a cheap one while a slow model is still writing.
+async function keepWorkerAwake(request) {
+  const timer = setInterval(() => chrome.runtime.getPlatformInfo?.(() => {}), KEEP_AWAKE_MS);
+  try {
+    return await request;
+  } finally {
+    clearInterval(timer);
+  }
+}
 
 async function getSettings() {
   return chrome.storage.local.get({
@@ -561,10 +574,10 @@ async function handleGenerateQuiz(message, sendResponse) {
 
     // Now do the slow LLM call - popup can close, this keeps running
     const llm = new LLMProvider(buildScopedProviderSettings(settings));
-    const quiz = await llm.generateQuiz(text, questionCount, {
+    const quiz = await keepWorkerAwake(llm.generateQuiz(text, questionCount, {
       difficulty: settings.difficulty,
       signal: controller.signal,
-    });
+    }));
 
     // Drop stale result if the session was cleared or superseded while waiting
     if (isStale()) {
@@ -731,7 +744,7 @@ async function handleGenerateExplanations(message, sendResponse) {
     record = { runId, controller, promise: pending };
     activeExplanationGeneration = record;
 
-    const result = await pending;
+    const result = await keepWorkerAwake(pending);
 
     if (runId !== currentGenerationId || (controller.signal && controller.signal.aborted)) {
       sendResponse({
