@@ -1,20 +1,19 @@
 # Distribution
 
-QuizMe is packaged as an unpacked Manifest V3 Chrome extension. The repository does not require a Node build step.
+QuizMe is packaged as an unpacked Manifest V3 Chrome extension. Load the source directory directly for development. Packaging uses Python 3.11+ and the regression tests use Node 24.
 
 ## Preflight
 
 ```bash
 python -m json.tool manifest.json >/dev/null
 node --test tests/*.test.mjs
-rm -rf dist
-mkdir -p dist
-cp -R manifest.json background content icons lib options popup dist/
+python scripts/package.py
+python -m zipfile -e dist/quizme-chrome.zip dist/unpacked
 ```
 
-Note: `tests/` is excluded from `dist/` and `quizme-chrome.zip`.
+The ZIP uses an explicit list of runtime files. Extract into a fresh folder for an unpacked test. The standalone review page is a separate artifact.
 
-Load `dist/` in `chrome://extensions` with Developer mode enabled and run through:
+Load `dist/unpacked/` in `chrome://extensions` with Developer mode enabled and run through:
 
 - Ollama local provider connection (verify single `/api/tags` fetch on Settings open)
 - OpenAI or Anthropic provider connection with a throwaway test key
@@ -25,13 +24,15 @@ Load `dist/` in `chrome://extensions` with Developer mode enabled and run throug
 - Retry that last miss correctly. Verify both missed-question actions disappear and **Back to full results** restores the original score and answers. Practice and downloads should make zero page reads or provider requests.
 - Repeating "Quiz Me!" on an unchanged page (local cache hit) vs. "New Quiz" (fresh generation) and Ollama endpoint change invalidating cache
 - **Settings → Privacy & Local Cache → Clear Local Quiz Cache**
-- Popup close/reopen while generation is running
+- Close and reopen the popup during generation. Cancel an active request, then simulate a worker restart. A stranded request offers a manual retry.
+- With a completed quiz, open **Daily review**, select **Use last quiz** and check both import choices. Verify a saved deck resumes after a browser restart.
+- Open `dist/quizme-review.html` directly, offline. Finish the sample, download progress, reopen it and try a practice round. Verify the progress dates remain unchanged.
 - Options persistence after browser restart
 
 ## Chrome Web Store Checklist
 
 - Confirm the extension name, description, version, and icons in `manifest.json`.
-- Zip the contents of `dist/`, not the repository root.
+- Use the generated `dist/quizme-chrome.zip`. Confirm the manifest sits at the archive root.
 - Include screenshots of the popup, settings page, and generated quiz review state.
 - Explain remote code/API usage and local storage in the privacy disclosure:
   - Bounded readable page text (up to 24,000 characters) is extracted and sent only to the provider explicitly selected by the user when they click **Quiz Me!** or **Detailed Explanations**.
@@ -39,4 +40,5 @@ Load `dist/` in `chrome://extensions` with Developer mode enabled and run throug
   - Generated quizzes only (never raw page text or endpoint credentials) are cached locally by content+settings+hashed-endpoint fingerprint for up to 30 minutes (max 5 entries) and can be cleared in Settings.
   - Local study deck export uses an in-browser `Blob` download link with no extra permissions and exports only quiz questions/options/`correct_index`/explanations.
   - Retry indices, selections, position and completion are kept with the local quiz session, separate from the cache. **Back to full results** discards the retry and **Close** clears the session.
+  - The daily review page has separate, opt-in storage for one deck and its progress. Users can forget that copy and export progress as plain JSON. Review files may carry imported source URLs.
 - Do not include API keys, `.pem` signing keys, or local browser profiles in the package.

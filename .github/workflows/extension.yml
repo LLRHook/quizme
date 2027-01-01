@@ -16,33 +16,30 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Validate manifest
         run: python -m json.tool manifest.json >/dev/null
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Run offline regression tests
         run: node --test tests/*.test.mjs
 
-      - name: Build unpacked extension
+      - name: Package the extension and standalone review page
         run: |
-          rm -rf dist
-          mkdir -p dist
-          cp -R manifest.json background content icons lib options popup dist/
-
-      - name: Create Chrome Web Store zip
-        run: |
-          (cd dist && zip -qr ../quizme-chrome.zip .)
+          python scripts/package.py
+          python -m zipfile -e dist/quizme-chrome.zip dist/unpacked
 
       - name: Upload extension package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: quizme-package
+          if-no-files-found: error
           path: |
-            dist/
-            quizme-chrome.zip
+            dist/quizme-chrome.zip
+            dist/quizme-review.html
+            dist/unpacked/

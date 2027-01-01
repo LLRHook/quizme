@@ -46,6 +46,7 @@ function bindEvents() {
   document.getElementById('exit-practice-btn').addEventListener('click', backToFullResults);
   document.getElementById('full-results-btn').addEventListener('click', backToFullResults);
   document.getElementById('new-quiz-btn').addEventListener('click', () => startQuiz({ forceRefresh: true }));
+  document.getElementById('cancel-generation-btn')?.addEventListener('click', closeQuiz);
   document.getElementById('close-btn').addEventListener('click', closeQuiz);
   document.getElementById('try-again-btn').addEventListener('click', () => startQuiz({ forceRefresh: false }));
   document.getElementById('error-settings-btn').addEventListener('click', openSettings);
@@ -84,7 +85,7 @@ async function restoreSession() {
       case 'generating':
         showView('loading');
         document.getElementById('loading-text').textContent = 'Generating quiz...';
-        waitForQuizReady();
+        waitForQuizReady({ resuming: true });
         break;
 
       case 'ready':
@@ -165,8 +166,8 @@ function updateProviderInfo(data) {
   const providerNames = { ollama: 'Ollama', openai: 'OpenAI', anthropic: 'Anthropic' };
   const modelMap = {
     ollama: data.ollamaModel || 'llama3',
-    openai: data.openaiModel || 'gpt-4o-mini',
-    anthropic: data.anthropicModel || 'claude-sonnet-4-5-20250929',
+    openai: data.openaiModel || 'gpt-6-luna',
+    anthropic: data.anthropicModel || 'claude-sonnet-5-6',
   };
   const name = providerNames[data.provider] || data.provider;
   const model = modelMap[data.provider] || '';
@@ -226,7 +227,7 @@ function handleGenerationState(state, quizData, quizError) {
 
 // Event-driven wait for background generation via chrome.storage.onChanged
 // (avoids repeated 1-second storage polling reads)
-function waitForQuizReady() {
+function waitForQuizReady({ resuming = false } = {}) {
   stopWaitingForQuizReady();
 
   if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
@@ -251,9 +252,29 @@ function waitForQuizReady() {
     };
 
     chrome.storage.onChanged.addListener(onChanged);
-    activeWaitCleanup = () => {
+    // A restarted Manifest V3 service worker has lost its in-flight fetch.
+    // Check once on reopen and at the two request boundaries. Never replay
+    // the page or ask a second model for a result in the background.
+    const cancel = document.getElementById('cancel-generation-btn');
+    cancel?.classList.remove('hidden');
+    function checkWorker() {
+      chrome.runtime.sendMessage({ action: 'generationStatus' }, response => {
+        if (activeWaitCleanup !== cleanup) return;
+        if (chrome.runtime.lastError || !response?.success) {
+          handleGenerationState('error', null, 'Unable to check the current quiz. Reopen QuizMe to check again.');
+        } else if (!response.data.active && response.data.state === 'generating') {
+          handleGenerationState('error', null, 'Quiz generation was interrupted. Choose Try Again to start a new request.');
+        }
+      });
+    }
+    const timers = [34000, 65000].map(ms => setTimeout(checkWorker, ms));
+    function cleanup() {
+      timers.forEach(timer => clearTimeout(timer));
+      cancel?.classList.add('hidden');
       chrome.storage.onChanged.removeListener(onChanged);
-    };
+    }
+    activeWaitCleanup = cleanup;
+    if (resuming) checkWorker();
 
     // Single immediate check in case generation already finished before listener attached
     chrome.storage.local.get(['quizState', 'quizData', 'quizError']).then((data) => {

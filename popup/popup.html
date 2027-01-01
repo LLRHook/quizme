@@ -18,8 +18,9 @@
           </svg>
         </div>
         <h1>QuizMe</h1>
-        <p class="subtitle">Configure your LLM to get started</p>
+        <p class="subtitle">Connect a provider to generate a quiz</p>
         <button id="open-settings-btn" class="btn btn-primary btn-lg">Open Settings</button>
+        <a class="review-link" href="../review/index.html" target="_blank" rel="noopener">Open daily review without a provider</a>
       </div>
     </div>
 
@@ -37,6 +38,7 @@
       <div class="view-content centered">
         <p id="provider-info" class="provider-badge">Using: Ollama (llama3.2)</p>
         <button id="quiz-me-btn" class="btn btn-primary btn-xl pulse">Quiz Me!</button>
+        <a class="review-link" href="../review/index.html" target="_blank" rel="noopener">Open daily review</a>
       </div>
     </div>
 
@@ -44,7 +46,8 @@
     <div id="loading-view" class="view hidden">
       <div class="view-content centered">
         <div class="spinner"></div>
-        <p id="loading-text" class="loading-text">Reading page content...</p>
+        <p id="loading-text" class="loading-text" role="status">Reading page content...</p>
+        <button id="cancel-generation-btn" class="btn btn-secondary btn-sm hidden" type="button">Cancel generation</button>
       </div>
     </div>
 
@@ -105,6 +108,7 @@
           >Export Study Deck (all)</button>
           <button id="export-missed-btn" class="btn btn-secondary btn-sm hidden" type="button"
             aria-describedby="missed-count export-status">Export missed deck</button>
+          <a class="review-link" href="../review/index.html" target="_blank" rel="noopener">Open daily review</a>
         </div>
         <p id="explanations-status" class="explanations-status hidden" role="status" aria-live="polite"></p>
         <p id="export-status" class="explanations-status hidden" role="status" aria-live="polite"></p>

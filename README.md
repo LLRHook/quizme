@@ -1,6 +1,17 @@
 # QuizMe
 
-A Chrome extension that generates interactive multiple-choice quizzes from any web page using AI.
+Generate a multiple-choice quiz in Chrome or practice a saved deck offline. **Daily review** runs in a full browser tab and also comes as a single HTML file. It needs no provider, API key or extension.
+
+## Try daily review
+
+Open `review/index.html` or double-click `dist/quizme-review.html` after [packaging](DISTRIBUTION.md). The four sample questions refer to a short fictional passage. Read the passage, choose an option with 1–4, and press Enter. **Open deck** accepts JSON from this extension or [langchain-quiz](https://github.com/LLRHook/langchain-quiz).
+
+- In the popup choose **Open daily review**, then **Use last quiz** to copy all questions or just the first-round misses. This is a separate deck. Changing it leaves your popup score and retry intact.
+- Due questions come first, oldest date first. New questions fill the remaining places in a ten-question round. Missed questions return the next local day. Correct answers return after 3, 7, 14 and then 30 days. Practice never advances a review date. These intervals are a simple default you can try.
+- Use **Download progress** to keep a portable JSON checkpoint. To resume, open it as a deck. **Export misses** saves a plain deck with questions last answered incorrectly during a scored round. The file sizes are limited to 16 MiB and decks to 10,000 questions.
+- **Save in this browser** keeps one deck in IndexedDB and records each new answer separately. **Resume saved** opens it. **Forget** removes that saved copy. An outdated tab cannot replace newer answers. If a viewer blocks local storage, use the download. Use a progress file to move between browsers or devices.
+
+The daily page does not request generation, access the current page, contact source sites or make network requests. Its files are readable JSON and may include source URLs supplied in an imported deck. Keep them private if the questions are sensitive.
 
 ## How It Works
 
@@ -17,8 +28,12 @@ The extension extracts readable text from the page locally using a bounded, zero
 | Provider | Type | Models |
 |----------|------|--------|
 | **Ollama** | Local | Any model you have installed |
-| **OpenAI** | Cloud | GPT-4o, GPT-4o Mini, GPT-4 Turbo |
-| **Anthropic** | Cloud | Claude Sonnet 4.5, Claude Haiku 4.5 |
+| **OpenAI** | Cloud | GPT-6 Luna, GPT-6.3 Astra, older saved choices |
+| **Anthropic** | Cloud | Claude Sonnet 5.6, Claude Haiku 5.5 and Haiku 4.5 |
+
+Ollama remains the initial provider. For new cloud choices the defaults are Luna and Sonnet 5.6. [OpenAI lists January 14, 2027 for GPT-4o and GPT-4o Mini](https://developers.openai.com/api/docs/deprecations). [Anthropic retired Sonnet 4.5](https://platform.claude.com/docs/en/about-claude/model-deprecations). Existing selections remain visible. Select and save your replacement before requesting a quiz. QuizMe will not silently change your model or transfer a page to another provider.
+
+Luna and Astra request [structured responses](https://developers.openai.com/api/docs/guides/structured-outputs). OpenAI requests specify Standard processing and Astra uses High effort. Confirm model availability and pricing for your account before use.
 
 ## Setup
 
@@ -38,7 +53,7 @@ The extension extracts readable text from the page locally using a bounded, zero
 1. In QuizMe settings, select the provider tab
 2. Enter your API key
 3. Choose a model
-4. Click **Test Connection** to verify
+4. **Test Connection** looks up the selected model. It sends no prompt and leaves saved settings alone. Choose **Save Settings** to apply your selection.
 
 ## Quiz Settings
 
@@ -47,7 +62,7 @@ The extension extracts readable text from the page locally using a bounded, zero
 
 ## Features
 
-- Quiz generation runs in the background — close and reopen the popup without losing progress
+- Quiz generation runs in the background. Reopen the popup to return to it. If a worker restart interrupted generation, QuizMe offers a manual retry. It never automatically resubmits the page.
 - Single LLM request per quiz with brief explanations included; optional **Detailed Explanations** button on the results view (cancellable, pinned to the provider, model, and endpoint used for that generation, preserving brief explanations on error or after service-worker sleep)
 - Local **Export Study Deck** action on completed quizzes that downloads a `langchain-quiz`-compatible JSON file (`{ "questions": [{ "question", "options", "correct_index", "explanation" }] }`) via a browser `Blob` link with no extra permissions, containing no page text, credentials, or settings
 - Bounded, zero-clone content extraction (up to 24,000 characters) that filters ads, navigation, hidden elements, scripts, and boilerplate
@@ -81,6 +96,7 @@ See [langchain-quiz](https://github.com/LLRHook/langchain-quiz) for a CLI versio
 ```
 manifest.json          # Extension config (Manifest V3)
 background/
+  worker.js            # Service worker entry for the current popup protocol
   background.js        # Service worker: bounded extraction, cache, and LLM orchestration
 content/
   content.js           # Content script: bounded page text extraction
@@ -90,6 +106,10 @@ popup/
   popup.html/js/css    # Main quiz UI and optional detailed explanations controls
 options/
   options.html/js/css  # Settings page and local cache management
+review/
+  index.html           # Offline review, checkpoints and local study
+scripts/
+  package.py           # Extension ZIP and portable HTML builder
 icons/
   icon{16,48,128}.png  # Extension icons
 tests/

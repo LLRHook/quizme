@@ -576,12 +576,18 @@ h1 {
   margin-bottom: 4px;
 }
 
+.review-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  color: var(--primary-text);
+  font-size: .87rem;
+  font-weight: 650;
+  text-underline-offset: .18rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .view,
-  .btn,
-  .option-card,
-  .progress-fill {
-    animation: none;
-    transition: none;
-  }
+  .pulse, .spinner, .loading-text, .view { animation: none; }
+  * { transition: none !important; }
 }

@@ -3,9 +3,9 @@ const DEFAULTS = {
   ollamaBaseUrl: 'http://localhost:11434',
   ollamaModel: '',
   openaiKey: '',
-  openaiModel: 'gpt-4o-mini',
+  openaiModel: 'gpt-6-luna',
   anthropicKey: '',
-  anthropicModel: 'claude-sonnet-4-5-20250929',
+  anthropicModel: 'claude-sonnet-5-6',
   difficulty: 'medium',
   maxQuestions: 5,
 };
@@ -227,7 +227,7 @@ async function loadSettings() {
   await refreshCacheSummary();
 }
 
-async function saveSettings() {
+function readForm() {
   const difficulty = document.querySelector('input[name="difficulty"]:checked')?.value || 'medium';
 
   const settings = {
@@ -242,27 +242,34 @@ async function saveSettings() {
     maxQuestions: parseInt(elements.maxQuestions.value, 10),
   };
 
+  return settings;
+}
+
+async function saveSettings() {
+  const settings = readForm();
   await chrome.storage.local.set(settings);
   showStatus('Settings saved', 'success');
 }
 
-async function testConnection() {
-  showTestResult('Testing connection...', 'loading');
-
-  await saveSettings();
-
-  chrome.runtime.sendMessage({ action: 'testConnection' }, (response) => {
-    if (chrome.runtime.lastError) {
-      showTestResult(`Error: ${chrome.runtime.lastError.message}`, 'error');
-      return;
+let connectionSequence = 0;
+async function testConnection(event) {
+  const button = event.currentTarget;
+  const sequence = ++connectionSequence;
+  const settings = readForm();
+  button.disabled = true;
+  showTestResult('Checking model access…', 'loading');
+  try {
+    // Check the current form without saving or switching the active provider.
+    const { LLMProvider } = await import('../lib/llm.js');
+    const result = await new LLMProvider(settings).testConnection();
+    if (sequence === connectionSequence && settings.provider === activeProvider) {
+      showTestResult(result.message, result.success ? 'success' : 'error');
     }
-    if (response?.success && response.data?.success) {
-      showTestResult(response.data.message, 'success');
-    } else {
-      const msg = response?.data?.message || response?.error || 'Connection failed';
-      showTestResult(msg, 'error');
-    }
-  });
+  } catch {
+    if (sequence === connectionSequence) showTestResult('Connection check failed.', 'error');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 // Provider tab clicks

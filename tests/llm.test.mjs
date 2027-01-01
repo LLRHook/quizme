@@ -65,12 +65,12 @@ test('LLMProvider preserves Ollama, OpenAI, and Anthropic API contracts offline'
     assert.equal(requests[1].opts.headers.Authorization, 'Bearer test-key');
     assert.equal(JSON.parse(requests[1].opts.body).model, 'gpt-4o-mini');
 
-    const anthropic = new LLMProvider({ provider: 'anthropic', anthropicKey: 'test-ant', anthropicModel: 'claude-sonnet-4-5-20250929' });
+    const anthropic = new LLMProvider({ provider: 'anthropic', anthropicKey: 'test-ant', anthropicModel: 'claude-sonnet-5-6' });
     const q3 = await anthropic.generateQuiz('Sample educational text about algorithms.', 3);
     assert.equal(q3.questions.length, 3);
     assert.equal(requests[2].url, 'https://api.anthropic.com/v1/messages');
     assert.equal(requests[2].opts.headers['x-api-key'], 'test-ant');
-    assert.equal(JSON.parse(requests[2].opts.body).model, 'claude-sonnet-4-5-20250929');
+    assert.equal(JSON.parse(requests[2].opts.body).model, 'claude-sonnet-5-6');
   } finally {
     globalThis.fetch = originalFetch;
   }

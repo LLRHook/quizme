@@ -1,4 +1,4 @@
-import { LLMProvider } from '../lib/llm.js';
+import { LLMProvider, OPENAI_DEFAULT, ANTHROPIC_DEFAULT } from '../lib/llm.js';
 
 // Quiz state keys in chrome.storage.local:
 //   quizState: 'idle' | 'generating' | 'ready' | 'in_progress' | 'completed' | 'error'
@@ -27,9 +27,9 @@ async function getSettings() {
     ollamaBaseUrl: 'http://localhost:11434',
     ollamaModel: 'llama3',
     openaiKey: '',
-    openaiModel: 'gpt-4o-mini',
+    openaiModel: OPENAI_DEFAULT,
     anthropicKey: '',
-    anthropicModel: 'claude-sonnet-4-5-20250929',
+    anthropicModel: ANTHROPIC_DEFAULT,
     difficulty: 'medium',
     maxQuestions: 15,
   });
@@ -122,8 +122,8 @@ async function getQuizCacheSummary(now = Date.now()) {
 }
 
 function getEffectiveModel(settings) {
-  if (settings.provider === 'openai') return settings.openaiModel || 'gpt-4o-mini';
-  if (settings.provider === 'anthropic') return settings.anthropicModel || 'claude-sonnet-4-5-20250929';
+  if (settings.provider === 'openai') return settings.openaiModel || OPENAI_DEFAULT;
+  if (settings.provider === 'anthropic') return settings.anthropicModel || ANTHROPIC_DEFAULT;
   return settings.ollamaModel || 'llama3';
 }
 
@@ -872,6 +872,11 @@ function onMessageListener(message, _sender, sendResponse) {
       break;
     case 'testConnection':
       handleTestConnection(sendResponse);
+      break;
+    case 'generationStatus':
+      chrome.storage.local.get(['quizState']).then(({ quizState }) => {
+        sendResponse({ success: true, data: { state: quizState, active: !!activeGeneration } });
+      }).catch(() => sendResponse({ success: false }));
       break;
     case 'getQuizSession':
       handleGetQuizSession(sendResponse);

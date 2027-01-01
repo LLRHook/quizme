@@ -889,3 +889,43 @@ test('invalid saved practice falls back to the full result and invalid missed op
   assert.equal(ui.el('export-status').getAttribute('role'), 'alert');
   assert.match(ui.el('export-status').textContent, /Question 3 needs four distinct options/);
 });
+
+
+test('reopening a stranded generation after a worker restart offers an explicit retry', async () => {
+  const mock = await loadBackgroundWithMock({
+    docFactory: () => buildLargeArticleDocument(),
+    initialStorage: { quizState: 'generating', provider: 'ollama' },
+    fetchImpl: () => { throw new Error('Must not resend'); },
+  });
+  const { document } = mountRealPopup(mock.chrome);
+  await document.triggerDOMContentLoaded();
+  await new Promise(r => setTimeout(r, 20));
+  assert.match(document.getElementById('error-message').textContent, /interrupted/);
+  assert.equal(mock.stats.executeScriptCalls, 0);
+  assert.equal(mock.storageListeners.size ?? mock.storageListeners.length, 0);
+});
+
+test('reopening an active quiz keeps the same request and cancellation clears the session', async () => {
+  let calls = 0;
+  const mock = await loadBackgroundWithMock({
+    docFactory: () => buildLargeArticleDocument(),
+    initialStorage: { provider: 'ollama', ollamaModel: 'study' },
+    fetchImpl: async (_, { signal }) => {
+      calls++;
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(new Error('cancelled'), { name: 'AbortError' })));
+      });
+    },
+  });
+  const start = await mock.sendMessageAsync({ action: 'generateQuiz' });
+  assert.equal(start.data.state, 'generating');
+  const { document } = mountRealPopup(mock.chrome);
+  await document.triggerDOMContentLoaded();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(document.getElementById('loading-view').classList.contains('hidden'), false);
+  document.getElementById('cancel-generation-btn').click();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(calls, 1);
+  assert.equal(mock.storage.quizState, 'idle');
+  assert.equal(mock.storageListeners.size ?? mock.storageListeners.length, 0);
+});
