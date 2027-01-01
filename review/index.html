@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>QuizMe · Daily review</title>
+  <link rel="stylesheet" href="review.css">
+  <script id="review-core" defer src="core.js"></script>
+  <script defer src="shelf.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#work">Skip to question</a>
+  <header>
+    <div class="wrap bar">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5143cf"/>
+          <path d="M8 9h16v4H12v11H8z" fill="#c4bcff"/><path d="M14 15h14v13H14z" fill="white"/>
+          <path d="m17 21 3 3 5-6" fill="none" stroke="#5244d3" stroke-width="2.2"/>
+        </svg>
+        QuizMe <span>Daily review</span>
+      </div>
+      <div class="actions">
+        <button id="decks" aria-controls="library" aria-expanded="false" hidden>My decks <span id="deck-count"></span></button>
+        <button id="resume" aria-describedby="saved-title" hidden>Resume saved</button>
+        <button id="last" hidden>Use last quiz</button>
+        <button id="open" class="primary">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15.5V4h5l2.5 2H17v3M2 16h14l2-7H5z" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-width="1.65"/></svg>
+          Open deck
+        </button>
+        <input type="file" id="file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+  </header>
+  <main class="wrap" id="work">
+    <p id="issue" role="alert" hidden></p>
+    <div id="confirm" class="strip" hidden>
+      <span id="confirm-msg"></span>
+      <div class="actions"><button id="stay">Cancel</button><button id="accept" class="primary">Continue</button></div>
+    </div>
+    <div id="last-options" class="strip" hidden>
+      <span>Use the last completed quiz from this extension</span>
+      <div class="actions">
+        <button id="use-missed">Only first-round misses</button>
+        <button id="use-all" class="primary">All questions</button>
+        <button id="use-cancel">Cancel</button>
+      </div>
+    </div>
+    <section id="library" aria-labelledby="library-heading" hidden>
+      <div class="row">
+        <div>
+          <p class="caps">Saved in this browser</p>
+          <h2 id="library-heading" tabindex="-1">My decks</h2>
+        </div>
+        <div class="actions">
+          <input id="find-decks" aria-label="Search saved decks" type="search" autocomplete="off" placeholder="Find a deck">
+          <button id="close-decks">Close</button>
+        </div>
+      </div>
+      <p class="small" id="library-summary" role="status"></p>
+      <ul id="deck-list"></ul>
+      <button id="show-more-decks" hidden>Show more decks</button>
+    </section>
+    <div class="deck-title">
+      <div><p id="eyebrow" class="caps"></p><h1 id="title"></h1></div>
+      <p id="source-hint">Open a QuizMe or langchain-quiz JSON file, or try the sample.</p>
+    </div>
+    <div class="layout">
+      <section aria-label="Review" class="left">
+        <details id="reading" open>
+          <summary>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4q4-1 8 1 4-2 8-1v12q-4-1-8 1-4-2-8-1z M10 5v12" fill="none" stroke-width="1.45" stroke="currentColor"/></svg>
+            Read the passage <span>Sample</span>
+          </summary>
+          <div class="passage">
+            <p>The <strong>Wren</strong> is the first ferry to leave Mosswick at dawn. Blue tiles mark the North Gate. Passengers collect a brass token before crossing. At dusk, orchard keepers light the dock with lanterns powered by glow seeds.</p>
+            <svg viewBox="0 0 156 98" class="scene" aria-hidden="true">
+              <circle cx="116" cy="30" r="21" fill="#ffc967"/>
+              <path d="M8 43h25m-17-6h25m69 8h38M79 25l5 2 5-3m-36-8 6 4 6-4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>
+              <path d="M38 53h68l7 14H34z" fill="#fff" stroke="#393874" stroke-width="2"/>
+              <path d="M56 51V37h28l7 14M67 37V20l15 6-15 5" fill="#fff" stroke="#393874" stroke-width="2.5" stroke-linejoin="round"/>
+              <path d="M61 41h6v6h-6zm10 0h7v6h-7zM40 57h9v5h-9zm13 0h9v5h-9zm13 0h9v5h-9zm13 0h9v5h-9zm13 0h9v5h-9z" fill="#4a52bc"/>
+              <path d="M23 66h105l-18 15H41z" fill="#574dc7" stroke="#393874" stroke-width="2"/>
+              <path d="M7 82c10 0 10-6 19-2s15 2 21 0 13 4 21 2 13-6 21-2 13 4 23 0 12 4 19 2 12-3 17-2m-111 9h9m11 1h27m10-1h24" stroke="#188573" stroke-width="3" stroke-linecap="round" fill="none"/>
+            </svg>
+          </div>
+        </details>
+        <div class="paper">
+          <div id="study">
+            <div class="row"><span class="caps" id="step"></span><span class="caption" id="kind"></span><button id="leave" hidden>End practice</button></div>
+            <progress id="progress" max="1" value="0" aria-label="Round progress"></progress>
+            <h2 id="question" tabindex="-1"></h2>
+            <form id="choice-form">
+              <fieldset id="answers" aria-labelledby="question"></fieldset>
+              <div class="feedback" id="feedback" role="status" hidden>
+                <strong id="outcome"></strong><p id="why"></p><p class="caption" id="when"></p>
+              </div>
+              <div class="row tools">
+                <span class="caption" id="key-help">Choose 1–4, then press Enter</span>
+                <button type="submit" class="primary" id="submit" disabled>Check answer</button>
+              </div>
+            </form>
+          </div>
+          <div id="finish" hidden>
+            <p id="finish-tag" class="caps"></p>
+            <h2 tabindex="-1" id="result"></h2>
+            <p id="outlook"></p>
+            <div class="actions">
+              <button id="more" class="primary">Continue review</button>
+              <button id="again">Practice misses</button>
+              <button id="free">Practice all</button>
+            </div>
+            <p class="caption">Practice leaves your review dates and daily score unchanged.</p>
+          </div>
+        </div>
+      </section>
+      <aside aria-label="Progress and files">
+        <section class="stats">
+          <div class="row"><h2>Today</h2><time id="today"></time></div>
+          <div class="tally"><strong id="remaining"></strong> <span id="remain-noun">to review</span></div>
+          <div class="meter" id="meter" aria-hidden="true"><span></span><span></span><span></span></div>
+          <dl>
+            <div><dt><i class="due"></i>Returning</dt><dd id="due"></dd></div>
+            <div><dt><i class="new"></i>New</dt><dd id="new"></dd></div>
+            <div><dt><i class="done"></i>Reviewed today</dt><dd id="answered"></dd></div>
+          </dl>
+          <p class="small" id="next"></p>
+          <details class="how">
+            <summary>How review dates work</summary>
+            <p>Missed questions return tomorrow. Correct answers return in 3, 7, 14 and then 30 days. A miss resets that streak. Due questions come first, then new ones in rounds of up to ten.</p>
+          </details>
+        </section>
+        <section class="files">
+          <h2>Keep your progress</h2>
+          <p id="status" class="small" role="status">This session stays in the tab.</p>
+          <div class="actions">
+            <button id="download">Download progress</button>
+            <button id="keep" hidden>Save in this browser</button>
+            <button id="download-missed" hidden>Export misses</button>
+          </div>
+          <div id="saved" hidden>
+            <p class="small" id="saved-title"></p>
+            <div class="actions"><button id="forget">Forget</button></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <footer class="wrap">
+    <span>Runs offline · No generation or uploads</span>
+    <button id="sample" hidden>Open sample</button>
+  </footer>
+</body>
+</html>

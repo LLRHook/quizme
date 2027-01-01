@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "QuizMe",
-  "version": "1.0.0",
-  "description": "Generate quizzes from any web page using AI",
+  "version": "1.2.0",
+  "description": "Generate a quiz from a page or review saved questions offline with daily practice and exportable progress.",
   "permissions": [
     "activeTab",
     "storage",
@@ -29,7 +29,7 @@
     "128": "icons/icon128.png"
   },
   "background": {
-    "service_worker": "background/background.js",
+    "service_worker": "background/worker.js",
     "type": "module"
   },
   "options_page": "options/options.html"

@@ -1,19 +1,22 @@
 /* QuizMe popup styles */
 
 :root {
-  --primary: #6366f1;
-  --primary-hover: #4f46e5;
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --primary-text: #4338ca;
   --primary-light: rgba(99, 102, 241, 0.1);
-  --success: #22c55e;
+  --success: #087744;
+  --success-text: #09673f;
   --success-light: rgba(34, 197, 94, 0.1);
   --warning: #eab308;
   --warning-light: rgba(234, 179, 8, 0.1);
-  --error: #ef4444;
+  --error: #c82835;
+  --error-text: #b01a33;
   --error-light: rgba(239, 68, 68, 0.1);
   --bg: #ffffff;
   --bg-secondary: #f8f9fa;
   --text: #1a1a2e;
-  --text-secondary: #6b7280;
+  --text-secondary: #52596a;
   --border: #e5e7eb;
   --card-bg: #ffffff;
   --card-hover: #f3f4f6;
@@ -28,7 +31,10 @@
     --bg: #1a1a2e;
     --bg-secondary: #16213e;
     --text: #e2e8f0;
-    --text-secondary: #94a3b8;
+    --text-secondary: #b0bed3;
+    --primary-text: #c4c3ff;
+    --success-text: #79e6ae;
+    --error-text: #ff9ba8;
     --border: #334155;
     --card-bg: #1e293b;
     --card-hover: #2d3a4f;
@@ -54,6 +60,7 @@ body {
 
 #app {
   display: flex;
+  overflow-wrap: anywhere;
   flex-direction: column;
   min-height: 300px;
 }
@@ -199,7 +206,7 @@ h1 {
   display: inline-block;
   padding: 6px 14px;
   background: var(--primary-light);
-  color: var(--primary);
+  color: var(--primary-text);
   border-radius: 20px;
   font-size: 13px;
   font-weight: 500;
@@ -279,6 +286,7 @@ h1 {
 
 .option-card {
   display: flex;
+  color: var(--text);
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
@@ -355,11 +363,42 @@ h1 {
   min-width: 100px;
 }
 
+#exit-practice-btn {
+  margin-right: auto;
+}
+
+.btn:focus-visible,
+.option-card:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
 /* Results View */
+#results-view {
+  max-height: 600px;
+}
+
 .results-header {
   display: flex;
   justify-content: center;
-  padding: 24px 20px 16px;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 20px;
+}
+
+.result-summary {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  font-size: 13px;
+}
+
+#results-title {
+  font-size: 17px;
+}
+
+#retry-missed-btn {
+  background: var(--primary-hover);
 }
 
 .score-circle {
@@ -402,6 +441,51 @@ h1 {
   max-height: 280px;
 }
 
+.explanations-controls {
+  padding: 0 20px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.explanations-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.btn-sm {
+  padding: 7px 12px;
+  font-size: 12px;
+}
+
+.explanations-status {
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.explanations-status.loading {
+  color: var(--primary-text);
+}
+
+.explanations-status.success {
+  color: var(--success-text);
+}
+
+.explanations-status.error {
+  color: var(--error-text);
+}
+
+.hidden {
+  display: none !important;
+}
+
 .result-item {
   padding: 12px;
   margin-bottom: 8px;
@@ -437,11 +521,11 @@ h1 {
 }
 
 .result-detail .your-answer {
-  color: var(--error);
+  color: var(--error-text);
 }
 
 .result-detail .correct-answer {
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .result-explanation {
@@ -490,4 +574,20 @@ h1 {
 /* Logo */
 .logo {
   margin-bottom: 4px;
+}
+
+.review-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  color: var(--primary-text);
+  font-size: .87rem;
+  font-weight: 650;
+  text-underline-offset: .18rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse, .spinner, .loading-text, .view { animation: none; }
+  * { transition: none !important; }
 }

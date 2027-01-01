@@ -18,8 +18,9 @@
           </svg>
         </div>
         <h1>QuizMe</h1>
-        <p class="subtitle">Configure your LLM to get started</p>
+        <p class="subtitle">Connect a provider to generate a quiz</p>
         <button id="open-settings-btn" class="btn btn-primary btn-lg">Open Settings</button>
+        <a class="review-link" href="../review/index.html" target="_blank" rel="noopener">Open daily review without a provider</a>
       </div>
     </div>
 
@@ -37,6 +38,7 @@
       <div class="view-content centered">
         <p id="provider-info" class="provider-badge">Using: Ollama (llama3.2)</p>
         <button id="quiz-me-btn" class="btn btn-primary btn-xl pulse">Quiz Me!</button>
+        <a class="review-link" href="../review/index.html" target="_blank" rel="noopener">Open daily review</a>
       </div>
     </div>
 
@@ -44,7 +46,8 @@
     <div id="loading-view" class="view hidden">
       <div class="view-content centered">
         <div class="spinner"></div>
-        <p id="loading-text" class="loading-text">Reading page content...</p>
+        <p id="loading-text" class="loading-text" role="status">Reading page content...</p>
+        <button id="cancel-generation-btn" class="btn btn-secondary btn-sm hidden" type="button">Cancel generation</button>
       </div>
     </div>
 
@@ -57,10 +60,11 @@
         <span id="question-counter" class="question-counter">Question 1 of 5</span>
       </div>
       <div class="quiz-content">
-        <p id="question-text" class="question-text"></p>
+        <h2 id="question-text" class="question-text" tabindex="-1" aria-describedby="question-counter"></h2>
         <div id="options-container" class="options-container"></div>
       </div>
       <div class="quiz-footer">
+        <button id="exit-practice-btn" class="btn btn-secondary hidden" type="button">Back to full results</button>
         <button id="next-btn" class="btn btn-primary" disabled>Next</button>
       </div>
     </div>
@@ -72,8 +76,44 @@
           <span id="score-text" class="score-value">4/5</span>
           <span id="score-percent" class="score-percent">80%</span>
         </div>
+        <div class="result-summary">
+          <h2 id="results-title" tabindex="-1" aria-describedby="score-text missed-count">Quiz results</h2>
+          <p id="missed-count"></p>
+          <button id="retry-missed-btn" type="button" class="btn btn-primary btn-sm hidden" aria-describedby="missed-count">Retry missed</button>
+        </div>
       </div>
-      <div id="results-list" class="results-list"></div>
+      <div id="explanations-controls" class="explanations-controls">
+        <div class="explanations-actions">
+          <button id="full-results-btn" class="btn btn-secondary btn-sm hidden" type="button">Back to full results</button>
+          <button
+            id="detailed-explanations-btn"
+            class="btn btn-secondary btn-sm"
+            type="button"
+            aria-busy="false"
+            aria-describedby="explanations-status"
+          >Detailed Explanations</button>
+          <button
+            id="cancel-explanations-btn"
+            class="btn btn-secondary btn-sm hidden"
+            type="button"
+          >Cancel</button>
+        </div>
+        <div class="explanations-actions">
+          <button
+            id="export-deck-btn"
+            class="btn btn-secondary btn-sm"
+            type="button"
+            aria-label="Export Study Deck (all) as JSON"
+            aria-describedby="export-status"
+          >Export Study Deck (all)</button>
+          <button id="export-missed-btn" class="btn btn-secondary btn-sm hidden" type="button"
+            aria-describedby="missed-count export-status">Export missed deck</button>
+          <a class="review-link" href="../review/index.html" target="_blank" rel="noopener">Open daily review</a>
+        </div>
+        <p id="explanations-status" class="explanations-status hidden" role="status" aria-live="polite"></p>
+        <p id="export-status" class="explanations-status hidden" role="status" aria-live="polite"></p>
+      </div>
+      <div id="results-list" class="results-list" tabindex="0" role="region" aria-label="Review answers"></div>
       <div class="results-footer">
         <button id="redo-btn" class="btn btn-secondary">Redo Quiz</button>
         <button id="new-quiz-btn" class="btn btn-primary">New Quiz</button>
