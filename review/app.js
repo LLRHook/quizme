@@ -8,6 +8,7 @@ const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric'
 const pretty = day => shortDate.format(new Date(day + 'T00:00:00Z'));
 let plan, round, shelf, saved, linked = false, demo, dirty = false, busy = false;
 let pending = null;
+let library = new Map();
 
 function example() {
   return QuizReview.parse({
@@ -66,14 +67,16 @@ function closePrompt() {
   pending = null;
 }
 
-function openDeck(deck, { sample = false, resume = false, initial = false } = {}) {
+function openDeck(deck, { sample = false, resume, initial = false } = {}) {
   const activate = () => {
     closePrompt();
     plan = new QuizReview.Plan(deck, QuizReview.localDay());
     const ref = example();
     demo = sample || (deck.title === ref.title && deck.questions.length === ref.questions.length &&
       deck.questions.every((q, i) => q.question === ref.questions[i].question));
-    linked = resume;
+    closeLibrary();
+    linked = !!resume;
+    saved = resume;
     dirty = false;
     put('title', deck.title);
     put('eyebrow', (demo ? 'Sample deck' : 'Study deck') + ' · ' +
@@ -89,16 +92,114 @@ function openDeck(deck, { sample = false, resume = false, initial = false } = {}
   else activate();
 }
 
+const deckName = head => head.copy > 1 ? head.title + ' · Copy ' + head.copy : head.title;
+
+function updateHead(head) {
+  library.set(head.id, head);
+}
+
+function closeLibrary() {
+  $('library').hidden = true;
+  $('decks').setAttribute('aria-expanded', 'false');
+  $('deck-list').replaceChildren();
+}
+
 function drawStorage(message) {
-  $('saved').hidden = !saved;
-  $('keep').hidden = !shelf || !!saved;
-  $('resume').hidden = linked || !saved;
-  if (saved) put('saved-title', (linked ? 'Saved here · ' : 'Available here · ') + saved.title);
+  const only = library.size === 1 ? library.values().next().value : null;
+  $('saved').hidden = !linked;
+  $('keep').hidden = !shelf || linked;
+  $('resume').hidden = linked || !only;
+  $('decks').hidden = !shelf;
+  $('deck-count').hidden = !library.size;
+  put('deck-count', String(library.size));
+  put('saved-title', linked ? 'Saved here · ' + deckName(saved) : only ? 'Available here · ' + deckName(only) : '');
   put('status', message || (linked ? 'Saved in this browser after each scored answer.'
     : !shelf ? 'Download a copy to continue later. Browser storage is unavailable.'
       : dirty ? 'This tab has unsaved progress. Keep a copy before closing.'
         : 'Progress stays in this tab until you save or download a copy.'));
+  if (!$('library').hidden) drawLibrary();
 }
+
+function cardFor({ head, counts }) {
+  const li = document.createElement('li');
+  const name = deckName(head);
+  const active = linked && head.id === saved.id && head.revision === saved.revision;
+  if (active) li.dataset.active = '';
+  const add = (tag, className, text) => {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.textContent = text;
+    li.append(el);
+    return el;
+  };
+  const ready = counts && counts.due + counts.unseen;
+  const label = !counts ? 'Open to refresh dates' :
+    ready ? [counts.due && counts.due + ' returning', counts.unseen && counts.unseen + ' new']
+      .filter(Boolean).join(' · ') :
+      counts.next ? 'Next review ' + pretty(counts.next) : 'All caught up';
+  add('span', ready ? 'badge ready' : 'badge', label);
+  add('strong', '', name);
+  add('span', 'small', head.size.toLocaleString('en') + (head.size === 1 ? ' question' : ' questions') +
+    (active ? ' · Open now' : ''));
+  const actions = add('div', 'actions', '');
+  const button = (text, handler) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.textContent = text;
+    el.setAttribute('aria-label', text + ' ' + name);
+    el.addEventListener('click', handler);
+    actions.append(el);
+  };
+  button(active ? 'Continue' : 'Open', () => {
+    if (active) {
+      closeLibrary();
+      ($('study').hidden ? $('result') : $('question')).focus();
+    } else run(() => resumeDeck(head.id));
+  });
+  button('Forget', () => forgetDeck(head));
+  return li;
+}
+
+let visibleDecks = 12;
+function drawLibrary() {
+  const query = $('find-decks').value.trim().toLowerCase();
+  const matches = [...library.values()].filter(head => deckName(head).toLowerCase().includes(query));
+  const rows = QuizReview.libraryRows(matches, QuizReview.localDay());
+  const count = rows.length;
+  const ready = rows.filter(row => row.rank < 2).length;
+  const unknown = rows.filter(row => !row.counts).length;
+  put('library-summary', !library.size ? 'Choose “Save in this browser” below to keep a deck here.' :
+    !count ? 'No matching decks. Try another title.' :
+    ready + ' of ' + count + (count === 1 ? ' deck' : ' decks') + ' ready today. Returning questions come first.' +
+      (unknown ? ' Open ' + unknown + ' to refresh dates.' : ''));
+  $('deck-list').replaceChildren(...rows.slice(0, visibleDecks).map(cardFor));
+  $('show-more-decks').hidden = count <= visibleDecks;
+}
+
+async function loadLibrary() {
+  const heads = await shelf.inspect();
+  library = new Map(heads.map(head => [head.id, head]));
+  drawStorage();
+}
+
+on('decks', () => run(async () => {
+  if (!$('library').hidden) return closeLibrary();
+  await loadLibrary();
+  $('find-decks').value = '';
+  visibleDecks = 12;
+  $('library').hidden = false;
+  $('decks').setAttribute('aria-expanded', 'true');
+  drawLibrary();
+  $('library-heading').focus();
+}));
+on('close-decks', () => { closeLibrary(); $('decks').focus(); });
+$('find-decks').addEventListener('input', () => { visibleDecks = 12; drawLibrary(); });
+on('show-more-decks', () => {
+  const next = visibleDecks;
+  visibleDecks += 12;
+  drawLibrary();
+  $('deck-list').children[next]?.querySelector('button').focus();
+});
 
 function drawCounts() {
   put('remaining', plan.ready.toLocaleString('en'));
@@ -187,10 +288,12 @@ async function check(choice) {
     dirty = true;
     if (linked) {
       try {
-        saved = await shelf.record(saved.revision, index, result.review);
+        saved = await shelf.record(saved, index, result.review, plan.calendar());
+        updateHead(saved);
         dirty = false;
       } catch (error) {
         linked = false;
+        saved = undefined;
         issue('Your answer stays in the tab. ' + error.message);
       }
     }
@@ -217,6 +320,7 @@ function refreshDate() {
   if (day === plan.day || busy) return false;
   plan = new QuizReview.Plan(plan.deck, day);
   start('due', false);
+  if (!$('library').hidden) drawLibrary();
   issue('A new local day has started. Review dates have been refreshed.');
   return true;
 }
@@ -234,7 +338,12 @@ $('choice-form').addEventListener('submit', event => {
 });
 $('answers').addEventListener('change', () => { $('submit').disabled = false; });
 document.addEventListener('keydown', event => {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || pending || busy ||
+  if (event.key === 'Escape' && !$('library').hidden && !pending) {
+    closeLibrary();
+    $('decks').focus();
+    return;
+  }
+  if (event.target.closest?.('#library') || event.altKey || event.ctrlKey || event.metaKey || event.repeat || pending || busy ||
       $('study').hidden || !$('last-options').hidden || round.checked) return;
   if (/^[1-4]$/.test(event.key)) {
     const input = $('answers').children[Number(event.key) - 1].firstElementChild;
@@ -317,29 +426,46 @@ on('download', () => run(() => {
 on('download-missed', () => run(() => download(plan.missedDeck(), 'quizme-missed.json')));
 
 on('keep', () => run(async () => {
-  saved = await shelf.keep(plan.deck);
+  saved = await shelf.keep(plan);
+  updateHead(saved);
   linked = true;
   dirty = false;
   drawStorage();
 }));
-on('forget', () => ask('Remove the saved copy in this browser? Open questions stay in the tab.', 'Remove copy', async () => {
-  await shelf.forget(saved.revision);
-  if (linked) dirty = true;
-  linked = false;
-  saved = undefined;
-  drawStorage('Saved copy removed. The open deck stays in this tab.');
-}));
-on('resume', () => run(async () => {
-  const { head, base, patches } = await shelf.resume();
-  if (!head || !base) {
-    saved = undefined;
-    drawStorage();
-    throw new Error('This browser has no saved review.');
+
+function forgetDeck(head) {
+  if (busy || !head) return;
+  ask('Remove “' + deckName(head) + '” from this browser? Open questions stay in the tab.',
+    'Remove copy', async () => {
+      await shelf.forget(head);
+      library.delete(head.id);
+      if (linked && saved.id === head.id) {
+        dirty = true;
+        linked = false;
+        saved = undefined;
+      }
+      drawStorage('Saved copy removed. The open deck stays in this tab.');
+      ($('library').hidden ? $('decks') : $('library-heading')).focus();
+    });
+}
+on('forget', () => forgetDeck(saved));
+
+async function resumeDeck(id) {
+  if (!id) return;
+  const { head, base, patches } = await shelf.resume(id);
+  if (base.questions?.length !== head.size) throw new Error('Saved question count has changed.');
+  for (const { index, review } of patches) {
+    if (!Number.isInteger(index) || !base.questions[index]) throw new Error('Invalid saved answer.');
+    base.questions[index].review = review;
   }
-  for (const { index, review } of patches) base.questions[index].review = review;
-  saved = head;
-  openDeck(QuizReview.parse(base), { resume: true });
-}));
+  const deck = QuizReview.parse(base);
+  const day = QuizReview.localDay();
+  const current = QuizReview.calendarAt(head.calendar, day) ? head :
+    await shelf.refresh(head, new QuizReview.Plan(deck, day).calendar());
+  updateHead(current);
+  openDeck(deck, { resume: current });
+}
+on('resume', () => run(() => resumeDeck(library.keys().next().value)));
 
 // No extension API or provider is needed to open a saved JSON file.
 if (globalThis.chrome?.storage?.local && location.protocol === 'chrome-extension:') {
@@ -355,8 +481,9 @@ if (globalThis.chrome?.storage?.local && location.protocol === 'chrome-extension
   }));
 }
 openDeck(example(), { sample: true, initial: true });
-openReviewShelf().then(async db => {
-  saved = await db.inspect();
+openReviewShelf(message => drawStorage(message)).then(async db => {
+  const heads = await db.inspect();
+  library = new Map(heads.map(head => [head.id, head]));
   shelf = db;
   drawStorage();
 }).catch(() => drawStorage());

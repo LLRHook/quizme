@@ -117,6 +117,8 @@ const QuizReview = (() => {
     constructor(deck, day) {
       this.deck = deck;
       this.day = shift(day, 0);
+      // Only future returns affect the next review. Old dates can be
+      // numerous in a large imported history and are already counted in due.
       this.counts = new Map();
       this.unseen = this.missed = this.due = this.answered = this.right = 0;
       for (const q of deck.questions) this.include(q.review, 1);
@@ -134,6 +136,7 @@ const QuizReview = (() => {
         this.answered += delta;
         if (streak) this.right += delta;
       }
+      if (due <= this.day) return;
       const count = (this.counts.get(due) || 0) + delta;
       if (count) this.counts.set(due, count);
       else this.counts.delete(due);
@@ -144,9 +147,19 @@ const QuizReview = (() => {
     nextDay() {
       let next = null;
       for (const day of this.counts.keys()) {
-        if (day > this.day && (!next || day < next)) next = day;
+        if (!next || day < next) next = day;
       }
       return next;
+    }
+
+    // A normal review never schedules more than 30 days ahead. Files
+    // from a future clock can contain many more dates. Keep the summary
+    // bounded and fall back to opening that deck when its date changes.
+    calendar() {
+      return {
+        day: this.day, due: this.due, unseen: this.unseen, next: this.nextDay(),
+        dates: this.counts.size <= 30 ? [...this.counts] : null,
+      };
     }
 
     select(mode = 'due', limit = 10) {
@@ -194,7 +207,33 @@ const QuizReview = (() => {
     }
   }
 
-  return Object.freeze({ format, maxRows, maxBytes, localDay, shift, parse, fromBytes, fromPopup, Plan });
+  function calendarAt(calendar, day) {
+    if (!calendar || day < calendar.day) return null;
+    if (day === calendar.day) {
+      return { due: calendar.due, unseen: calendar.unseen, next: calendar.next };
+    }
+    if (!calendar.dates) return null;
+    let due = calendar.due, next = null;
+    for (const [date, count] of calendar.dates) {
+      if (date <= day) due += count;
+      else if (!next || date < next) next = date;
+    }
+    return { due, unseen: calendar.unseen, next };
+  }
+
+  function libraryRows(heads, day) {
+    return heads.map(head => {
+      const counts = calendarAt(head.calendar, day);
+      const rank = !counts ? 2 : counts.due ? 0 : counts.unseen ? 1 : 3;
+      return { head, counts, rank };
+    }).sort((a, b) => a.rank - b.rank ||
+      (a.rank === 3 && (a.counts.next || '').localeCompare(b.counts.next || '')) ||
+      (b.head.updated || 0) - (a.head.updated || 0) ||
+      a.head.title.localeCompare(b.head.title));
+  }
+
+  return Object.freeze({ format, maxRows, maxBytes, localDay, shift, parse, fromBytes, fromPopup,
+    Plan, calendarAt, libraryRows });
 })();
 
 if (typeof module !== 'undefined') module.exports = QuizReview;

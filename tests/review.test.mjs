@@ -147,3 +147,70 @@ test('the extension review page does not depend on a provider or extra permissio
     assert.doesNotMatch(read(source), /fetch\s*\(|XMLHttpRequest|api\.openai|api\.anthropic/);
   }
 });
+
+test('the library predicts due and new questions without opening decks on subsequent days', () => {
+  for (let first = 0; first < 42; first++) {
+    const today = review.shift(day, first);
+    const value = deck(35);
+    value.questions.forEach((row, i) => {
+      if (i % 7) {
+        const n = 1 + (i % 5);
+        const last = review.shift(today, -((first + i) % 43));
+        row.review = { last, seen: n, correct: n, streak: n,
+          due: review.shift(last, [0, 3, 7, 14, 30, 30][n]) };
+      }
+    });
+    const plan = new review.Plan(review.parse(value), today);
+    for (const index of plan.select('due', 7)) plan.answer(index, (index + first) % 2);
+    const calendar = JSON.parse(JSON.stringify(plan.calendar()));
+    for (let delta = 0; delta <= 33; delta++) {
+      const when = review.shift(today, delta);
+      const loaded = new review.Plan(plan.deck, when);
+      assert.deepEqual(review.calendarAt(calendar, when),
+        { due: loaded.due, unseen: loaded.unseen, next: loaded.nextDay() });
+    }
+    assert.equal(review.calendarAt(calendar, review.shift(today, -1)), null);
+  }
+});
+
+test('a large backlog stays small and future clock anomalies never invent a due count', () => {
+  const value = deck(10000);
+  const fill = offset => value.questions.forEach((q, i) => {
+    const last = review.shift(day, i + offset);
+    q.review = { last, seen: 1, correct: 0, streak: 0, due: review.shift(last, 1) };
+  });
+  fill(-10000);
+  const past = new review.Plan(value, day);
+  assert.equal(past.due, 10000);
+  assert.equal(past.nextDay(), null);
+  assert.deepEqual(past.calendar().dates, []);
+  past.answer(0, 0);
+  assert.equal(past.due, 9999);
+  assert.deepEqual(past.calendar().dates, [['2027-01-04', 1]]);
+  fill(1);
+  const future = new review.Plan(value, day);
+  assert.equal(future.calendar().dates, null);
+  assert.equal(review.calendarAt(future.calendar(), day).next, '2027-01-03');
+  assert.equal(review.calendarAt(future.calendar(), '2027-01-02'), null);
+  assert.equal(review.calendarAt(undefined, day), null);
+});
+
+test('library offers returning decks before new, unknown and later decks', () => {
+  const schedule = (n, wrong) => {
+    const plan = new review.Plan(deck(n), day);
+    plan.answer(0, wrong ? 1 : 0);
+    return plan.calendar();
+  };
+  const heads = [
+    { title: 'new', calendar: schedule(2, false), updated: 2 },
+    { title: 'later', calendar: schedule(1, false), updated: 4 },
+    { title: 'legacy' },
+    { title: 'sooner', calendar: schedule(1, true), updated: 3 },
+    { title: 'more new', calendar: schedule(2, false), updated: 5 },
+  ];
+  assert.deepEqual(review.libraryRows(heads, day).map(r => r.head.title),
+    ['more new', 'new', 'legacy', 'sooner', 'later']);
+  assert.deepEqual(review.libraryRows(heads, '2027-01-02').map(r => r.head.title),
+    ['sooner', 'more new', 'new', 'legacy', 'later']);
+  assert.equal(heads[0].title, 'new');
+});

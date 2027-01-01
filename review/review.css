@@ -197,3 +197,29 @@ footer button { min-height: 36px; padding: .4rem .75rem; }
 }
 
 #leave { padding: .4rem .7rem; min-height: 34px; font-size: .82rem; }
+
+#deck-count { border-radius: 8px; padding: 0 .45rem; font-size: .875rem; background: var(--tint); color: var(--plum); }
+#library { padding: clamp(1rem, 3vw, 1.6rem); background: var(--panel); border-radius: 17px; border: 1px solid var(--line); margin-top: 1.25rem; }
+#library .actions { max-width: 100%; }
+#library > .row .actions { width: min(100%, 21rem); flex-wrap: nowrap; }
+#find-decks { background: var(--bg); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 9px; padding: .5rem .8rem; min-width: 0; flex: 1; }
+#find-decks::placeholder { color: var(--muted); opacity: 1; }
+#library-summary { margin-top: .55rem; }
+#deck-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .75rem; padding: 0; margin: 1.2rem 0 0; }
+#deck-list:empty { margin: 0; }
+#deck-list li {
+  min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 12px;
+  display: flex; flex-direction: column; gap: .35rem;
+}
+#deck-list li[data-active] { background: var(--soft); border-color: var(--plum); }
+#deck-list .badge { color: var(--muted); font-weight: 650; font-size: .88rem; }
+#deck-list .ready { color: var(--good); }
+#deck-list strong { overflow-wrap: anywhere; font-size: 1.1rem; line-height: 1.28; }
+#deck-list .actions { margin-top: auto; padding-top: .6rem; }
+#deck-list .actions button:first-child { flex: 1; }
+#deck-list .actions button:last-child { color: var(--muted); }
+@media (max-width: 350px) {
+  #deck-list .actions button { padding-inline: .65rem; }
+}
+
+#show-more-decks { margin: 1rem auto 0; }

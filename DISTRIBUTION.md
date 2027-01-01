@@ -25,7 +25,8 @@ Load `dist/unpacked/` in `chrome://extensions` with Developer mode enabled and r
 - Repeating "Quiz Me!" on an unchanged page (local cache hit) vs. "New Quiz" (fresh generation) and Ollama endpoint change invalidating cache
 - **Settings → Privacy & Local Cache → Clear Local Quiz Cache**
 - Close and reopen the popup during generation. Cancel an active request, then simulate a worker restart. A stranded request offers a manual retry.
-- With a completed quiz, open **Daily review**, select **Use last quiz** and check both import choices. Verify a saved deck resumes after a browser restart.
+- With a completed quiz, open **Daily review**, select **Use last quiz** and check both import choices. Save two decks, restart the browser, and verify each resumes with its own answers.
+- Test an upgrade with a saved 1.1.0 review on a disposable profile. Check that **Resume saved** keeps the answer and **My decks** reports its remaining questions. Run [the browser storage tests](tests/shelf.html) and verify PASS.
 - Open `dist/quizme-review.html` directly, offline. Finish the sample, download progress, reopen it and try a practice round. Verify the progress dates remain unchanged.
 - Options persistence after browser restart
 
@@ -40,5 +41,5 @@ Load `dist/unpacked/` in `chrome://extensions` with Developer mode enabled and r
   - Generated quizzes only (never raw page text or endpoint credentials) are cached locally by content+settings+hashed-endpoint fingerprint for up to 30 minutes (max 5 entries) and can be cleared in Settings.
   - Local study deck export uses an in-browser `Blob` download link with no extra permissions and exports only quiz questions/options/`correct_index`/explanations.
   - Retry indices, selections, position and completion are kept with the local quiz session, separate from the cache. **Back to full results** discards the retry and **Close** clears the session.
-  - The daily review page has separate, opt-in storage for one deck and its progress. Users can forget that copy and export progress as plain JSON. Review files may carry imported source URLs.
+  - The daily review page has separate, opt-in storage for each deck and its progress. Users can forget individual copies and export progress as plain JSON. Review files may carry imported source URLs.
 - Do not include API keys, `.pem` signing keys, or local browser profiles in the package.

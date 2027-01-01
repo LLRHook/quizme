@@ -9,7 +9,13 @@ Open `review/index.html` or double-click `dist/quizme-review.html` after [packag
 - In the popup choose **Open daily review**, then **Use last quiz** to copy all questions or just the first-round misses. This is a separate deck. Changing it leaves your popup score and retry intact.
 - Due questions come first, oldest date first. New questions fill the remaining places in a ten-question round. Missed questions return the next local day. Correct answers return after 3, 7, 14 and then 30 days. Practice never advances a review date. These intervals are a simple default you can try.
 - Use **Download progress** to keep a portable JSON checkpoint. To resume, open it as a deck. **Export misses** saves a plain deck with questions last answered incorrectly during a scored round. The file sizes are limited to 16 MiB and decks to 10,000 questions.
-- **Save in this browser** keeps one deck in IndexedDB and records each new answer separately. **Resume saved** opens it. **Forget** removes that saved copy. An outdated tab cannot replace newer answers. If a viewer blocks local storage, use the download. Use a progress file to move between browsers or devices.
+- **Save in this browser** keeps an independent copy of each deck you choose. Save a second one without removing the first. Repeated titles get a copy number. QuizMe writes one answer and a small summary per scored question.
+- **My decks** searches saved titles. The list shows decks with returning questions first and lists the next date for completed decks. Reopen the list to pick up changes in another tab. With one saved deck, **Resume saved** is a shortcut.
+- **Forget** removes only the selected copy after confirmation. Unsaved answers stay in the open tab. Download progress before closing the tab, moving the HTML file, switching browsers or clearing browser data. A browser can limit or disable local storage. The extension and a file opened on disk typically use separate storage.
+
+### Upgrading saved reviews
+
+If possible, download a progress file first. Close other review tabs and open version 1.2 from the same location. The new library reuses the old questions and answers. Open the original deck once to fill in its dates. The older page cannot read the upgraded database. If a tab has an outdated revision, download its progress or save a separate copy before resuming the newer deck.
 
 The daily page does not request generation, access the current page, contact source sites or make network requests. Its files are readable JSON and may include source URLs supplied in an imported deck. Keep them private if the questions are sensitive.
 
@@ -86,6 +92,8 @@ Run the offline regression suite (uses Node's built-in `node:test` with mocked C
 ```bash
 node --test tests/*.test.mjs
 ```
+
+Open [the browser storage tests](tests/shelf.html) locally and look for PASS. The page creates a temporary test database to check migration, simultaneous saves, failed writes and deletion. It closes and removes its own database at the end.
 
 ## Related
 

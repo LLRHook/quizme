@@ -22,6 +22,7 @@
         QuizMe <span>Daily review</span>
       </div>
       <div class="actions">
+        <button id="decks" aria-controls="library" aria-expanded="false" hidden>My decks <span id="deck-count"></span></button>
         <button id="resume" aria-describedby="saved-title" hidden>Resume saved</button>
         <button id="last" hidden>Use last quiz</button>
         <button id="open" class="primary">
@@ -46,6 +47,21 @@
         <button id="use-cancel">Cancel</button>
       </div>
     </div>
+    <section id="library" aria-labelledby="library-heading" hidden>
+      <div class="row">
+        <div>
+          <p class="caps">Saved in this browser</p>
+          <h2 id="library-heading" tabindex="-1">My decks</h2>
+        </div>
+        <div class="actions">
+          <input id="find-decks" aria-label="Search saved decks" type="search" autocomplete="off" placeholder="Find a deck">
+          <button id="close-decks">Close</button>
+        </div>
+      </div>
+      <p class="small" id="library-summary" role="status"></p>
+      <ul id="deck-list"></ul>
+      <button id="show-more-decks" hidden>Show more decks</button>
+    </section>
     <div class="deck-title">
       <div><p id="eyebrow" class="caps"></p><h1 id="title"></h1></div>
       <p id="source-hint">Open a QuizMe or langchain-quiz JSON file, or try the sample.</p>
