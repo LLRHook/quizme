@@ -8,6 +8,7 @@ A Chrome extension that generates interactive multiple-choice quizzes from any w
 2. Click the QuizMe extension icon
 3. Hit "Quiz Me!" to generate a quiz from the page content
 4. Answer questions, get scored, and review brief explanations — or request optional **Detailed Explanations** from the results screen
+5. Choose **Retry missed** to practice mistakes now or **Export missed deck** to study them later
 
 The extension extracts readable text from the page locally using a bounded, zero-clone DOM walk (up to 24,000 characters), sends it to your selected LLM only when you explicitly request generation, and builds an interactive quiz right in the popup.
 
@@ -95,13 +96,22 @@ tests/
   *.test.mjs           # Offline regression tests using mocked Chrome APIs
 ```
 
+## Practice missed questions
+
+Choose **Retry missed** on a completed quiz. Missed questions keep their original order and start with no answers selected. If you missed two of five, the retry score is out of two. Choose **Retry missed** again to practice only the questions still wrong. A perfect round hides both missed-question actions.
+
+Dismiss and reopen the popup to resume a retry or see its score. **Back to full results** ends practice at any point and restores the original answers, score and explanations. **Redo Quiz** starts the full quiz over. The **Close** button clears the session, including practice. Practice stores only question indices, selections, position and completion in local session data. It leaves the quiz cache unchanged.
+
 ## Study a completed quiz offline
 
-Choose **Export Study Deck** on the results screen. The JSON contains questions, four distinct options per question, zero-based answer indexes and explanations. The extension checks each answer before writing the file. If the model omitted an explanation, the export records the correct answer.
+**Export missed deck** downloads just the misses from the displayed result as `quizme-missed-deck.json`, even when only one remains. **Export Study Deck (all)** always downloads the entire original quiz as `quizme-study-deck.json`, including from retry results. Neither practice nor export reads the page or contacts a provider.
+
+Both files contain questions, four distinct options per question, zero-based answer indexes and explanations. The extension checks each answer before writing the file. If the model omitted an explanation, the export records the correct answer.
 
 Once [langchain-quiz](https://github.com/LLRHook/langchain-quiz) is installed, use the exported file without requesting another model response.
 
 ```sh
+langchain-quiz --from-quiz quizme-missed-deck.json
 langchain-quiz --from-quiz quizme-study-deck.json --shuffle
 langchain-quiz --from-quiz quizme-study-deck.json --export-anki study.tsv --json
 ```

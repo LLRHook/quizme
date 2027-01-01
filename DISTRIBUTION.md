@@ -20,7 +20,9 @@ Load `dist/` in `chrome://extensions` with Developer mode enabled and run throug
 - OpenAI or Anthropic provider connection with a throwaway test key
 - Quiz generation on an article page (verify brief explanations appear on Results)
 - Optional **Detailed Explanations** action and **Cancel** button on Results (verify brief explanations remain intact on cancel/error and provider/model/endpoint changes are rejected)
-- **Export Study Deck** on completed Results (verify local `quizme-study-deck.json` download contains only `{ questions: [{ question, options, correct_index, explanation }] }`)
+- Miss two nonadjacent questions. Choose **Retry missed**, answer one, dismiss and reopen the popup. Check order and selections, finish with one miss and verify a score of 1/2.
+- **Export missed deck** should download one question in `quizme-missed-deck.json`. **Export Study Deck (all)** should download the original full quiz in `quizme-study-deck.json`. Both contain only `{ questions: [{ question, options, correct_index, explanation }] }` with zero-based indexes.
+- Retry that last miss correctly. Verify both missed-question actions disappear and **Back to full results** restores the original score and answers. Practice and downloads should make zero page reads or provider requests.
 - Repeating "Quiz Me!" on an unchanged page (local cache hit) vs. "New Quiz" (fresh generation) and Ollama endpoint change invalidating cache
 - **Settings → Privacy & Local Cache → Clear Local Quiz Cache**
 - Popup close/reopen while generation is running
@@ -36,4 +38,5 @@ Load `dist/` in `chrome://extensions` with Developer mode enabled and run throug
   - Raw page text is never written to `chrome.storage.local`, and no provider credential snapshot is retained after generation.
   - Generated quizzes only (never raw page text or endpoint credentials) are cached locally by content+settings+hashed-endpoint fingerprint for up to 30 minutes (max 5 entries) and can be cleared in Settings.
   - Local study deck export uses an in-browser `Blob` download link with no extra permissions and exports only quiz questions/options/`correct_index`/explanations.
+  - Retry indices, selections, position and completion are kept with the local quiz session, separate from the cache. **Back to full results** discards the retry and **Close** clears the session.
 - Do not include API keys, `.pem` signing keys, or local browser profiles in the package.

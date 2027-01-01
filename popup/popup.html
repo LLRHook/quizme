@@ -57,10 +57,11 @@
         <span id="question-counter" class="question-counter">Question 1 of 5</span>
       </div>
       <div class="quiz-content">
-        <p id="question-text" class="question-text"></p>
+        <h2 id="question-text" class="question-text" tabindex="-1" aria-describedby="question-counter"></h2>
         <div id="options-container" class="options-container"></div>
       </div>
       <div class="quiz-footer">
+        <button id="exit-practice-btn" class="btn btn-secondary hidden" type="button">Back to full results</button>
         <button id="next-btn" class="btn btn-primary" disabled>Next</button>
       </div>
     </div>
@@ -72,9 +73,15 @@
           <span id="score-text" class="score-value">4/5</span>
           <span id="score-percent" class="score-percent">80%</span>
         </div>
+        <div class="result-summary">
+          <h2 id="results-title" tabindex="-1" aria-describedby="score-text missed-count">Quiz results</h2>
+          <p id="missed-count"></p>
+          <button id="retry-missed-btn" type="button" class="btn btn-primary btn-sm hidden" aria-describedby="missed-count">Retry missed</button>
+        </div>
       </div>
       <div id="explanations-controls" class="explanations-controls">
         <div class="explanations-actions">
+          <button id="full-results-btn" class="btn btn-secondary btn-sm hidden" type="button">Back to full results</button>
           <button
             id="detailed-explanations-btn"
             class="btn btn-secondary btn-sm"
@@ -87,18 +94,22 @@
             class="btn btn-secondary btn-sm hidden"
             type="button"
           >Cancel</button>
+        </div>
+        <div class="explanations-actions">
           <button
             id="export-deck-btn"
             class="btn btn-secondary btn-sm"
             type="button"
-            aria-label="Export study deck as JSON"
+            aria-label="Export Study Deck (all) as JSON"
             aria-describedby="export-status"
-          >Export Study Deck</button>
+          >Export Study Deck (all)</button>
+          <button id="export-missed-btn" class="btn btn-secondary btn-sm hidden" type="button"
+            aria-describedby="missed-count export-status">Export missed deck</button>
         </div>
         <p id="explanations-status" class="explanations-status hidden" role="status" aria-live="polite"></p>
         <p id="export-status" class="explanations-status hidden" role="status" aria-live="polite"></p>
       </div>
-      <div id="results-list" class="results-list"></div>
+      <div id="results-list" class="results-list" tabindex="0" role="region" aria-label="Review answers"></div>
       <div class="results-footer">
         <button id="redo-btn" class="btn btn-secondary">Redo Quiz</button>
         <button id="new-quiz-btn" class="btn btn-primary">New Quiz</button>

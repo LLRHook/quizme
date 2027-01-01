@@ -5,6 +5,7 @@ import { LLMProvider } from '../lib/llm.js';
 //   quizData: { questions: [...] }
 //   quizCurrentQuestion: number
 //   quizUserAnswers: number[]
+//   quizPractice: { indices, answers, position, completed } | null, separate from the full result
 //   quizError: string | null
 //   quizSourceText: string | null (kept null in storage to avoid persisting raw page content)
 //   quizExplanations: string[] | null (optional detailed explanations, generated only on explicit request)
@@ -40,6 +41,7 @@ async function getQuizSession() {
     quizData: null,
     quizCurrentQuestion: 0,
     quizUserAnswers: [],
+    quizPractice: null,
     quizError: null,
     quizSourceText: null,
     quizExplanations: null,
@@ -91,6 +93,7 @@ async function clearQuizSession() {
     quizData: null,
     quizCurrentQuestion: 0,
     quizUserAnswers: [],
+    quizPractice: null,
     quizError: null,
     quizSourceText: null,
     quizExplanations: null,
@@ -523,6 +526,7 @@ async function handleGenerateQuiz(message, sendResponse) {
           quizData: cachedQuiz,
           quizCurrentQuestion: 0,
           quizUserAnswers: [],
+          quizPractice: null,
           quizError: null,
           quizSourceText: null,
           quizExplanations: null,
@@ -542,6 +546,7 @@ async function handleGenerateQuiz(message, sendResponse) {
       quizData: null,
       quizCurrentQuestion: 0,
       quizUserAnswers: [],
+      quizPractice: null,
       quizError: null,
       quizSourceText: null,
       quizExplanations: null,
@@ -576,6 +581,7 @@ async function handleGenerateQuiz(message, sendResponse) {
       quizData: quiz,
       quizCurrentQuestion: 0,
       quizUserAnswers: [],
+      quizPractice: null,
       quizError: null,
       quizSourceText: null,
       quizProvider: pinnedSourceContext.provider,
@@ -824,6 +830,7 @@ async function handleSaveProgress(message, sendResponse) {
     const updates = {};
     if (message.currentQuestion !== undefined) updates.quizCurrentQuestion = message.currentQuestion;
     if (message.userAnswers !== undefined) updates.quizUserAnswers = message.userAnswers;
+    if (message.practice !== undefined) updates.quizPractice = message.practice;
     if (message.state !== undefined) updates.quizState = message.state;
     await setQuizSession(updates);
     sendResponse({ success: true });

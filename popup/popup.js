@@ -5,6 +5,8 @@ let settings = null;
 let quiz = null;
 let currentQuestion = 0;
 let userAnswers = [];
+// Practice uses positions in a subset. Quiz data and explanations always use original indices.
+let practice = null;
 let isRequestingQuiz = false;
 let isRequestingExplanations = false;
 let explanationRequestSeq = 0;
@@ -40,6 +42,9 @@ function bindEvents() {
   document.getElementById('quiz-me-btn').addEventListener('click', () => startQuiz({ forceRefresh: false }));
   document.getElementById('next-btn').addEventListener('click', nextQuestion);
   document.getElementById('redo-btn').addEventListener('click', redoQuiz);
+  document.getElementById('retry-missed-btn').addEventListener('click', retryMissed);
+  document.getElementById('exit-practice-btn').addEventListener('click', backToFullResults);
+  document.getElementById('full-results-btn').addEventListener('click', backToFullResults);
   document.getElementById('new-quiz-btn').addEventListener('click', () => startQuiz({ forceRefresh: true }));
   document.getElementById('close-btn').addEventListener('click', closeQuiz);
   document.getElementById('try-again-btn').addEventListener('click', () => startQuiz({ forceRefresh: false }));
@@ -53,10 +58,8 @@ function bindEvents() {
   if (cancelBtn) {
     cancelBtn.addEventListener('click', () => cancelExplanationsRequest());
   }
-  const exportBtn = document.getElementById('export-deck-btn');
-  if (exportBtn) {
-    exportBtn.addEventListener('click', exportStudyDeck);
-  }
+  document.getElementById('export-deck-btn').addEventListener('click', () => exportStudyDeck());
+  document.getElementById('export-missed-btn').addEventListener('click', () => exportStudyDeck(true));
 }
 
 // Restore full state from storage on every popup open
@@ -67,12 +70,13 @@ async function restoreSession() {
       'openaiKey', 'openaiModel',
       'anthropicKey', 'anthropicModel',
       'difficulty', 'maxQuestions',
-      'quizState', 'quizData', 'quizCurrentQuestion', 'quizUserAnswers', 'quizError',
+      'quizState', 'quizData', 'quizCurrentQuestion', 'quizUserAnswers', 'quizError', 'quizPractice',
       'quizExplanations', 'quizProvider', 'quizModel',
     ]);
     settings = data;
     quizProvider = data.quizProvider || null;
     quizModel = data.quizModel || null;
+    currentDetailedExplanations = Array.isArray(data.quizExplanations) ? data.quizExplanations : null;
 
     const state = data.quizState || 'idle';
 
@@ -102,7 +106,12 @@ async function restoreSession() {
         quiz = data.quizData;
         userAnswers = data.quizUserAnswers || [];
         if (quiz && quiz.questions) {
-          showResults();
+          if (validPractice(data.quizPractice)) {
+            practice = data.quizPractice;
+            currentQuestion = practice.position;
+          }
+          if (practice && !practice.completed) showQuizView();
+          else showResults();
         } else {
           showReadyOrSetup(data);
         }
@@ -127,10 +136,11 @@ function enterReadyQuiz(quizData) {
     return;
   }
   quiz = quizData;
+  practice = null;
   currentQuestion = 0;
   userAnswers = [];
   // Mark as in_progress now that they're viewing it
-  saveProgress('in_progress', 0, []);
+  saveProgress('in_progress');
   showQuizView();
 }
 
@@ -304,19 +314,69 @@ function startQuiz(options = {}) {
   });
 }
 
+function activeIndices() {
+  return practice ? practice.indices : quiz.questions.map((_, i) => i);
+}
+
+function activeAnswers() {
+  return practice ? practice.answers : userAnswers;
+}
+
+function missedIndices() {
+  const answers = activeAnswers();
+  return activeIndices().filter((index, position) => answers[position] !== quiz.questions[index].correctIndex);
+}
+
+function validPractice(saved) {
+  if (!saved || !Array.isArray(saved.indices) || !Array.isArray(saved.answers)) return false;
+  const { indices, answers, position, completed } = saved;
+  if (!Number.isInteger(position) || position < 0 || position >= indices.length) return false;
+  if (typeof completed !== 'boolean' || (completed && position !== indices.length - 1)) return false;
+  // The current question may already have a selection when the popup is dismissed.
+  if (answers.length !== position + 1 && (completed || answers.length !== position)) return false;
+  return indices.every((index, i) => {
+    const question = quiz.questions[index];
+    if (!Number.isInteger(index) || !question || (i && index <= indices[i - 1])) return false;
+    if (userAnswers[index] === question.correctIndex) return false;
+    return i >= answers.length || (Number.isInteger(answers[i]) &&
+      answers[i] >= 0 && answers[i] < question.options.length);
+  });
+}
+
+function retryMissed() {
+  if (currentView !== 'results' || isRequestingExplanations) return;
+  const indices = missedIndices();
+  if (!indices.length) return;
+  practice = { indices, answers: [] };
+  currentQuestion = 0;
+  saveProgress('in_progress');
+  showQuizView();
+}
+
+function backToFullResults() {
+  if (!practice) return;
+  practice = null;
+  chrome.runtime.sendMessage({ action: 'saveProgress', practice: null });
+  showResults();
+}
+
 function showQuizView() {
   showView('quiz');
+  document.getElementById('exit-practice-btn').classList.toggle('hidden', !practice);
   renderQuestion();
 }
 
 function renderQuestion() {
-  const q = quiz.questions[currentQuestion];
-  const total = quiz.questions.length;
+  const indices = activeIndices();
+  const q = quiz.questions[indices[currentQuestion]];
+  const total = indices.length;
+  const selected = activeAnswers()[currentQuestion];
   const letters = ['A', 'B', 'C', 'D'];
 
   const progress = ((currentQuestion) / total) * 100;
   document.getElementById('progress-bar').style.width = `${progress}%`;
-  document.getElementById('question-counter').textContent = `Question ${currentQuestion + 1} of ${total}`;
+  document.getElementById('question-counter').textContent =
+    `${practice ? 'Retry · ' : ''}Question ${currentQuestion + 1} of ${total}`;
 
   document.getElementById('question-text').textContent = q.question;
 
@@ -327,7 +387,8 @@ function renderQuestion() {
     const card = document.createElement('button');
     card.className = 'option-card';
     // Restore selection if user already answered this question
-    if (userAnswers[currentQuestion] === i) {
+    card.setAttribute?.('aria-pressed', String(selected === i));
+    if (selected === i) {
       card.classList.add('selected');
     }
 
@@ -346,51 +407,69 @@ function renderQuestion() {
   });
 
   const nextBtn = document.getElementById('next-btn');
-  nextBtn.disabled = userAnswers[currentQuestion] === undefined;
+  nextBtn.disabled = selected === undefined;
   nextBtn.textContent = currentQuestion === total - 1 ? 'Finish' : 'Next';
+  document.getElementById('question-text').focus?.();
 }
 
 function selectOption(index) {
-  userAnswers[currentQuestion] = index;
+  if (currentView !== 'quiz') return;
+  activeAnswers()[currentQuestion] = index;
 
   const cards = document.querySelectorAll('.option-card');
   cards.forEach((card, i) => {
     card.classList.toggle('selected', i === index);
+    card.setAttribute?.('aria-pressed', String(i === index));
   });
 
   document.getElementById('next-btn').disabled = false;
 
   // Persist progress
-  saveProgress('in_progress', currentQuestion, [...userAnswers]);
+  saveProgress('in_progress');
 }
 
-function nextQuestion() {
-  if (userAnswers[currentQuestion] === undefined) return;
+async function nextQuestion() {
+  if (currentView !== 'quiz' || activeAnswers()[currentQuestion] === undefined) return;
 
-  if (currentQuestion < quiz.questions.length - 1) {
+  if (currentQuestion < activeIndices().length - 1) {
     currentQuestion++;
-    saveProgress('in_progress', currentQuestion, [...userAnswers]);
+    saveProgress('in_progress');
     renderQuestion();
   } else {
-    saveProgress('completed', currentQuestion, [...userAnswers]);
+    saveProgress('completed');
+    if (!practice) {
+      // A newly generated quiz may have finished after the popup first read its session.
+      try {
+        const stored = await chrome.storage.local.get(['quizExplanations', 'quizProvider', 'quizModel']);
+        currentDetailedExplanations = Array.isArray(stored.quizExplanations) ? stored.quizExplanations : null;
+        if (stored.quizProvider) quizProvider = stored.quizProvider;
+        if (stored.quizModel) quizModel = stored.quizModel;
+      } catch { /* keep the current explanations */ }
+    }
     showResults();
   }
 }
 
-async function showResults() {
-  const total = quiz.questions.length;
-  let correct = 0;
-
-  quiz.questions.forEach((q, i) => {
-    if (userAnswers[i] === q.correctIndex) {
-      correct++;
-    }
-  });
+function showResults() {
+  const total = activeIndices().length;
+  const missed = missedIndices().length;
+  const correct = total - missed;
 
   const percent = Math.round((correct / total) * 100);
 
   document.getElementById('score-text').textContent = `${correct}/${total}`;
   document.getElementById('score-percent').textContent = `${percent}%`;
+  const title = document.getElementById('results-title');
+  title.textContent = practice ? 'Retry results' : 'Quiz results';
+  document.getElementById('missed-count').textContent = missed ? `${missed} missed` : 'All correct!';
+  for (const id of ['retry-missed-btn', 'export-missed-btn']) {
+    const button = document.getElementById(id);
+    button.classList.toggle('hidden', !missed);
+    button.disabled = !missed;
+  }
+  document.getElementById('full-results-btn').classList.toggle('hidden', !practice);
+  document.getElementById('redo-btn').classList.toggle('hidden', Boolean(practice));
+  document.getElementById('detailed-explanations-btn').classList.toggle('hidden', Boolean(practice));
 
   const circle = document.getElementById('score-circle');
   circle.className = 'score-circle';
@@ -402,23 +481,13 @@ async function showResults() {
     circle.classList.add('score-error');
   }
 
-  // Fetch detailed explanations and pinned provider/model from storage if available
-  let detailedExplanations = null;
-  try {
-    const stored = await chrome.storage.local.get(['quizExplanations', 'quizProvider', 'quizModel']);
-    detailedExplanations = stored.quizExplanations;
-    if (stored.quizProvider) quizProvider = stored.quizProvider;
-    if (stored.quizModel) quizModel = stored.quizModel;
-  } catch { /* use fallback */ }
-
-  currentDetailedExplanations = Array.isArray(detailedExplanations) ? detailedExplanations : null;
   renderResultsList(currentDetailedExplanations);
 
   const hasDetailed = Array.isArray(currentDetailedExplanations) && currentDetailedExplanations.length > 0;
   updateExplanationsUI({
     loading: false,
     loaded: hasDetailed,
-    statusText: hasDetailed ? 'Detailed explanations loaded.' : '',
+    statusText: hasDetailed && !practice ? 'Detailed explanations loaded.' : '',
     statusType: hasDetailed ? 'success' : '',
   });
   updateExportUI({
@@ -429,14 +498,18 @@ async function showResults() {
 
   document.getElementById('progress-bar').style.width = '100%';
   showView('results');
+  title.focus?.();
 }
 
 function renderResultsList(detailedExplanations) {
   const list = document.getElementById('results-list');
   list.textContent = '';
+  list.scrollTop = 0;
 
-  quiz.questions.forEach((q, i) => {
-    const isCorrect = userAnswers[i] === q.correctIndex;
+  const answers = activeAnswers();
+  activeIndices().forEach((i, position) => {
+    const q = quiz.questions[i];
+    const isCorrect = answers[position] === q.correctIndex;
     const item = document.createElement('div');
     item.className = `result-item ${isCorrect ? 'result-correct' : 'result-incorrect'}`;
 
@@ -461,7 +534,7 @@ function renderResultsList(detailedExplanations) {
     if (!isCorrect) {
       const yourAnswer = document.createElement('span');
       yourAnswer.className = 'your-answer';
-      yourAnswer.textContent = `Your answer: ${q.options[userAnswers[i]] || 'No answer'}`;
+      yourAnswer.textContent = `Your answer: ${q.options[answers[position]] || 'No answer'}`;
       detail.appendChild(yourAnswer);
       detail.appendChild(document.createElement('br'));
     }
@@ -487,6 +560,7 @@ function renderResultsList(detailedExplanations) {
 }
 
 function updateExplanationsUI({ loading = false, loaded = false, statusText = '', statusType = '', retry = false } = {}) {
+  document.getElementById('retry-missed-btn').disabled = loading || !missedIndices().length;
   const btn = document.getElementById('detailed-explanations-btn');
   const cancelBtn = document.getElementById('cancel-explanations-btn');
   const statusEl = document.getElementById('explanations-status');
@@ -531,7 +605,7 @@ function updateExplanationsUI({ loading = false, loaded = false, statusText = ''
 }
 
 function requestDetailedExplanations() {
-  if (isRequestingExplanations || !quiz || !Array.isArray(quiz.questions)) return;
+  if (practice || isRequestingExplanations || !quiz || !Array.isArray(quiz.questions)) return;
   isRequestingExplanations = true;
   const seq = ++explanationRequestSeq;
 
@@ -644,9 +718,11 @@ function updateExportUI({ enabled = true, statusText = '', statusType = '' } = {
   }
 }
 
-function buildStudyDeckPayload(quizData, detailedExplanations) {
+function buildStudyDeckPayload(quizData, detailedExplanations, indices) {
   const sourceQuestions = quizData && Array.isArray(quizData.questions) ? quizData.questions : [];
-  const questions = sourceQuestions.map((q, i) => {
+  const selected = indices ?? sourceQuestions.map((_, i) => i);
+  const questions = selected.map(i => {
+    const q = sourceQuestions[i];
     const question = typeof q.question === 'string' ? q.question.trim() : '';
     const options = Array.isArray(q.options)
       ? q.options.map(option => String(option ?? '').trim().replace(/\s+/g, ' ')) : [];
@@ -665,7 +741,8 @@ function buildStudyDeckPayload(quizData, detailedExplanations) {
   return { questions };
 }
 
-function exportStudyDeck() {
+function exportStudyDeck(missedOnly = false) {
+  if (currentView !== 'results') return;
   if (!quiz || !Array.isArray(quiz.questions) || quiz.questions.length === 0) {
     updateExportUI({
       enabled: false,
@@ -678,23 +755,26 @@ function exportStudyDeck() {
   let objectUrl = null;
   let link = null;
   try {
-    const deck = buildStudyDeckPayload(quiz, currentDetailedExplanations);
+    const indices = missedOnly ? missedIndices() : undefined;
+    if (missedOnly && !indices.length) return;
+    const deck = buildStudyDeckPayload(quiz, currentDetailedExplanations, indices);
     const json = JSON.stringify(deck, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     objectUrl = URL.createObjectURL(blob);
 
     link = document.createElement('a');
     link.href = objectUrl;
-    link.download = 'quizme-study-deck.json';
+    link.download = missedOnly ? 'quizme-missed-deck.json' : 'quizme-study-deck.json';
     if (link.style) link.style.display = 'none';
     if (document.body && typeof document.body.appendChild === 'function') {
       document.body.appendChild(link);
     }
     link.click();
 
+    const count = deck.questions.length;
     updateExportUI({
       enabled: true,
-      statusText: `Study deck exported (${deck.questions.length} questions).`,
+      statusText: `${missedOnly ? 'Missed deck' : 'Study deck'} exported (${count} ${count === 1 ? 'question' : 'questions'}).`,
       statusType: 'success',
     });
   } catch (error) {
@@ -721,9 +801,11 @@ function exportStudyDeck() {
 }
 
 function redoQuiz() {
+  cancelExplanationsRequest({ silent: true });
+  practice = null;
   currentQuestion = 0;
   userAnswers = [];
-  saveProgress('in_progress', 0, []);
+  saveProgress('in_progress');
   showQuizView();
 }
 
@@ -744,11 +826,25 @@ function showError(message) {
   showView('error');
 }
 
-function saveProgress(state, question, answers) {
+function saveProgress(state) {
+  if (practice) {
+    // Leave quizState completed and the original answers intact throughout practice.
+    chrome.runtime.sendMessage({
+      action: 'saveProgress',
+      practice: {
+        indices: practice.indices,
+        answers: [...practice.answers],
+        position: currentQuestion,
+        completed: state === 'completed',
+      },
+    });
+    return;
+  }
   chrome.runtime.sendMessage({
     action: 'saveProgress',
     state,
-    currentQuestion: question,
-    userAnswers: answers,
+    currentQuestion,
+    userAnswers: [...userAnswers],
+    practice: null,
   });
 }

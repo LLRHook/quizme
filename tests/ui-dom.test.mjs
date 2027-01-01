@@ -165,6 +165,7 @@ test('real popup.html results action requests detailed explanations with progres
   await new Promise(r => setTimeout(r, 15));
   assert.equal(detailedBtn.disabled, true);
   assert.equal(detailedBtn.getAttribute('aria-busy'), 'true');
+  assert.equal(document.getElementById('retry-missed-btn').disabled, true);
   assert.equal(cancelBtn.classList.contains('hidden'), false);
   assert.equal(statusEl.classList.contains('hidden'), false);
   assert.match(statusEl.textContent, /Generating detailed explanations/);
@@ -182,6 +183,7 @@ test('real popup.html results action requests detailed explanations with progres
   assert.equal(detailedBtn.disabled, true);
   assert.equal(detailedBtn.getAttribute('aria-busy'), 'false');
   assert.equal(detailedBtn.textContent, 'Detailed Explanations Loaded');
+  assert.equal(document.getElementById('retry-missed-btn').disabled, false);
   assert.equal(cancelBtn.classList.contains('hidden'), true);
   assert.equal(statusEl.textContent, 'Detailed explanations loaded.');
 });
@@ -711,4 +713,179 @@ test('study decks reject ambiguous answers and fill missing explanations from th
   ]) {
     assert.throws(() => build({ questions: [{ ...q, ...invalid }] }), /four distinct options/);
   }
+});
+
+async function practiceFixture(overrides = {}) {
+  const quizData = createMockQuizPayload('practice');
+  const cache = [{ key: 'fictional', createdAt: 1000, quiz: structuredClone(quizData) }];
+  let requests = 0;
+  const mock = await loadBackgroundWithMock({
+    initialStorage: {
+      quizData, quizCache: structuredClone(cache), quizState: 'completed',
+      quizUserAnswers: [2, 1, 3], quizExplanations: ['Detail A', 'Detail B', 'Detail C'],
+      ...overrides,
+    },
+    fetchImpl: async () => { requests++; throw new Error('Unexpected network request'); },
+  });
+  const messages = [];
+  const send = mock.chrome.runtime.sendMessage;
+  mock.chrome.runtime.sendMessage = (message, callback) => {
+    messages.push(message.action);
+    send(structuredClone(message), callback);
+  };
+  let popup;
+  async function open() {
+    popup?.window.triggerUnload();
+    popup = mountRealPopup(mock.chrome);
+    const { document, createdBlobs } = popup;
+    const el = id => document.getElementById(id);
+    const click = id => {
+      const button = el(id);
+      assert.ok(!button.disabled && !button.classList.contains('hidden'), id);
+      button.click();
+    };
+    const choose = index => document.querySelectorAll('.option-card')[index].click();
+    for (const id of ['question-text', 'results-title']) {
+      el(id).focus = () => { document.activeElement = el(id); };
+    }
+    await document.triggerDOMContentLoaded();
+    return { document, el, click, choose, createdBlobs };
+  }
+  function checkLocal() {
+    assert.equal(requests, 0);
+    assert.equal(mock.stats.executeScriptCalls, 0);
+    assert.deepEqual(mock.storage.quizCache, cache);
+    assert.deepEqual(mock.storage.quizData, cache[0].quiz);
+    assert.ok(messages.every(action => action === 'saveProgress' || action === 'clearQuiz'));
+  }
+  return { open, checkLocal, storage: mock.storage };
+}
+
+test('popup retries nonadjacent misses, resumes selections, narrows again and restores full results', async () => {
+  const { open, checkLocal, storage } = await practiceFixture();
+  const questions = storage.quizData.questions;
+  let ui = await open();
+  const original = ui.el('results-list').textContent;
+  assert.equal(ui.el('score-text').textContent, '1/3');
+  assert.equal(ui.el('retry-missed-btn').getAttribute('aria-describedby'), 'missed-count');
+  assert.equal(ui.el('export-missed-btn').getAttribute('aria-describedby'), 'missed-count export-status');
+  ui.click('retry-missed-btn');
+  assert.equal(ui.document.activeElement, ui.el('question-text'));
+  assert.equal(ui.el('question-counter').textContent, 'Retry · Question 1 of 2');
+  assert.equal(ui.el('question-text').textContent, questions[0].question);
+  assert.equal(ui.el('next-btn').disabled, true);
+  ui.choose(0);
+  ui.click('next-btn');
+  assert.equal(ui.el('question-text').textContent, questions[2].question);
+  assert.equal(ui.el('progress-bar').style.width, '50%');
+  ui.choose(2);
+  assert.deepEqual(storage.quizPractice, { indices: [0, 2], answers: [0, 2], position: 1, completed: false });
+
+  ui = await open();
+  assert.equal(ui.el('question-counter').textContent, 'Retry · Question 2 of 2');
+  assert.equal(ui.document.querySelector('.selected').getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.document.querySelectorAll('.option-card')[2].getAttribute('aria-pressed'), 'true');
+  assert.equal(ui.el('next-btn').textContent, 'Finish');
+  ui.click('next-btn');
+  assert.equal(ui.document.activeElement, ui.el('results-title'));
+  assert.equal(ui.el('score-text').textContent, '1/2');
+  assert.equal(ui.el('score-percent').textContent, '50%');
+  assert.equal(ui.document.querySelector('.your-answer').textContent, 'Your answer: ' + questions[2].options[2]);
+  assert.deepEqual(ui.document.querySelectorAll('.result-explanation').map(e => e.textContent), ['Detail A', 'Detail C']);
+
+  ui = await open();
+  assert.equal(ui.el('results-title').textContent, 'Retry results');
+  assert.equal(ui.el('score-text').textContent, '1/2');
+  ui.click('export-missed-btn');
+  assert.equal(ui.document.getClickedLinks()[0].download, 'quizme-missed-deck.json');
+  assert.equal(ui.createdBlobs[0].blob.type, 'application/json');
+  assert.deepEqual(JSON.parse(await ui.createdBlobs[0].blob.text()), {
+    questions: [{ question: questions[2].question, options: questions[2].options, correct_index: 0, explanation: 'Detail C' }],
+  });
+  assert.match(ui.el('export-status').textContent, /1 question\)/);
+  ui.click('export-deck-btn');
+  assert.equal(ui.document.getClickedLinks()[1].download, 'quizme-study-deck.json');
+  const full = JSON.parse(await ui.createdBlobs[1].blob.text());
+  assert.deepEqual(full.questions.map(q => q.question), questions.map(q => q.question));
+
+  ui.click('retry-missed-btn');
+  assert.equal(ui.el('question-counter').textContent, 'Retry · Question 1 of 1');
+  assert.equal(ui.el('question-text').textContent, questions[2].question);
+  assert.equal(ui.el('next-btn').disabled, true);
+  ui.choose(0);
+  ui.click('next-btn');
+  assert.equal(ui.el('score-text').textContent, '1/1');
+  assert.equal(ui.el('retry-missed-btn').disabled, true);
+  assert.equal(ui.el('export-missed-btn').disabled, true);
+  ui.click('full-results-btn');
+  assert.equal(storage.quizPractice, null);
+  assert.deepEqual(storage.quizUserAnswers, [2, 1, 3]);
+  assert.equal(ui.el('results-list').textContent, original);
+  ui = await open();
+  assert.equal(ui.el('score-text').textContent, '1/3');
+  ui.click('export-missed-btn');
+  const missed = JSON.parse(await ui.createdBlobs[0].blob.text());
+  assert.deepEqual(missed.questions, [full.questions[0], full.questions[2]]);
+  checkLocal();
+});
+
+test('popup finishes a quiz, exits practice early and clears practice on explicit Close', async () => {
+  const { open, checkLocal, storage } = await practiceFixture({
+    quizState: 'ready', quizUserAnswers: [], quizExplanations: null,
+  });
+  const ui = await open();
+  await completeQuizInPopup(ui.document);
+  assert.equal(ui.el('score-text').textContent, '2/3');
+  ui.click('export-missed-btn');
+  const deck = JSON.parse(await ui.createdBlobs[0].blob.text());
+  assert.equal(deck.questions.length, 1);
+  assert.equal(deck.questions[0].correct_index, 1);
+  assert.equal(deck.questions[0].explanation, storage.quizData.questions[1].explanation);
+  ui.click('retry-missed-btn');
+  ui.choose(1);
+  ui.click('exit-practice-btn');
+  assert.equal(ui.el('score-text').textContent, '2/3');
+  assert.equal(storage.quizPractice, null);
+  const resumed = await open();
+  resumed.click('retry-missed-btn');
+  assert.equal(resumed.el('next-btn').disabled, true);
+  resumed.choose(3);
+  resumed.click('next-btn');
+  assert.equal(resumed.el('score-text').textContent, '0/1');
+  assert.equal(resumed.el('score-percent').textContent, '0%');
+  checkLocal();
+  resumed.click('close-btn');
+  assert.equal(storage.quizPractice, null);
+  assert.equal(storage.quizState, 'idle');
+});
+
+test('perfect original hides missed actions, keeps full export and starts a clean full redo', async () => {
+  const { open, checkLocal } = await practiceFixture({ quizUserAnswers: [0, 1, 0] });
+  const ui = await open();
+  assert.equal(ui.el('missed-count').textContent, 'All correct!');
+  for (const id of ['retry-missed-btn', 'export-missed-btn']) {
+    assert.ok(ui.el(id).classList.contains('hidden'));
+    assert.equal(ui.el(id).disabled, true);
+    ui.el(id).click();
+  }
+  assert.equal(ui.createdBlobs.length, 0);
+  ui.click('export-deck-btn');
+  assert.equal(JSON.parse(await ui.createdBlobs[0].blob.text()).questions.length, 3);
+  ui.click('redo-btn');
+  assert.equal(ui.el('question-counter').textContent, 'Question 1 of 3');
+  assert.equal(ui.el('next-btn').disabled, true);
+  checkLocal();
+});
+
+test('invalid saved practice falls back to the full result and invalid missed options never download', async () => {
+  const { open, storage } = await practiceFixture({
+    quizPractice: { indices: [2, 0], answers: [], position: 0, completed: false },
+  });
+  storage.quizData.questions[2].options[2] = storage.quizData.questions[2].options[0];
+  const ui = await open();
+  assert.equal(ui.el('results-title').textContent, 'Quiz results');
+  ui.click('export-missed-btn');
+  assert.equal(ui.createdBlobs.length, 0);
+  assert.equal(ui.el('export-status').getAttribute('role'), 'alert');
+  assert.match(ui.el('export-status').textContent, /Question 3 needs four distinct options/);
 });
